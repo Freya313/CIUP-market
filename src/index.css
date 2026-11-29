@@ -5,3 +5,8 @@ input, textarea { font-family: inherit; }
 a { color: #1F4FD8; }
 a:hover { color: #16389C; }
 button:focus-visible, input:focus-visible { outline: 3px solid #1F4FD8; outline-offset: 2px; }
+.category-row { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 600px) {
+  .category-row { flex-wrap: nowrap; overflow-x: auto; padding: 3px 0 8px; }
+  .category-row > button { flex-shrink: 0; white-space: nowrap; }
+}

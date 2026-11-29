@@ -22,6 +22,15 @@ function daysLeft(iso) {
 function fmtDate(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
+function soldLabel(iso) {
+  if (!iso) return 'No longer available'
+  const days = Math.round((TODAY - new Date(iso).setHours(0, 0, 0, 0)) / 86400000)
+  return days <= 0 ? 'Sold today' : days === 1 ? 'Sold yesterday' : 'Sold ' + days + ' days ago'
+}
+const FAVOURITES_KEY = 'ciup-favourites'
+function readHearts() {
+  try { return JSON.parse(localStorage.getItem(FAVOURITES_KEY)) || { ids: [] } } catch { return { ids: [] } }
+}
 function chipStyle(on) {
   return { minHeight: 44, padding: '0 16px', borderRadius: 999, fontWeight: 600, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 8, border: on ? '1.5px solid #1F4FD8' : '1.5px solid #BDB9AD', background: on ? '#1F4FD8' : '#fff', color: on ? '#fff' : '#1B1B1A', cursor: 'pointer' }
 }
@@ -29,8 +38,10 @@ function statusBadge(sold) {
   return { fontSize: 13, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '5px 10px', borderRadius: 999, background: sold ? '#33332F' : '#CFF0D9', color: sold ? '#fff' : '#0B4F2A' }
 }
 
+// The test has no login: every visitor uses the same demo resident.
+const me = 'lea'
+
 export default function App() {
-  const [me, setMe]               = useState('lea')
   const [tab, setTab]             = useState('market')
   const [cat, setCat]             = useState('All')
   const [view, setView]           = useState('avail')
@@ -49,6 +60,8 @@ export default function App() {
   const [loading, setLoading]     = useState(isConfigured)
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy]           = useState(false)
+  const [soonOn, setSoonOn]       = useState(false)
+  const [hearts, setHearts]       = useState(readHearts)
 
   const flash = useCallback((msg) => {
     setToast(msg)
@@ -91,8 +104,6 @@ export default function App() {
     }
   }
 
-  const visible = (it) => it.status === 'avail' || it.seller === me || it.buyer === me
-
   const myThreads = threads.filter(t => {
     const it = items.find(i => i.id === t.itemId)
     return it && (t.buyer === me || it.seller === me)
@@ -118,7 +129,7 @@ export default function App() {
     if (!ready) return
     run(async () => {
       await postItem({ title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, deadline: dDeadline })
-      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setCat('All'); setView('avail')
+      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setCat('All'); setView('avail'); setSoonOn(false)
       flash('Your item is live for all residents.')
     })
   }
@@ -131,7 +142,26 @@ export default function App() {
       : 'Sorry, "' + it.title + '" has just been sold.')
   })
 
-  const base = items.filter(it => visible(it) && (view === 'avail' ? it.status === 'avail' : it.status === 'sold'))
+  // Hearts are kept in this browser. Resetting the demo data changes "round" and clears them.
+  const round = items.reduce((first, i) => !first || i.created_at < first ? i.created_at : first, '')
+  const likedIds = hearts.round === round ? hearts.ids : []
+  const toggleHeart = (id) => {
+    const next = { round, ids: likedIds.includes(id) ? likedIds.filter(x => x !== id) : [...likedIds, id] }
+    setHearts(next)
+    try { localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next)) } catch { /* storage blocked */ }
+  }
+  const contacted = (it) => myThreads.some(t => t.itemId === it.id && t.msgs.some(m => m.from === me))
+  const isFavourite = (it) => likedIds.includes(it.id) || contacted(it) || it.buyer === me
+
+  // Past deadlines sort with the items that have none.
+  const urgency = (it) => it.deadline && daysLeft(it.deadline) >= 0 ? daysLeft(it.deadline) : 9999
+  const available = items.filter(i => i.status === 'avail').sort((a, b) => urgency(a) - urgency(b))
+  const leavingSoon = available.filter(i => urgency(i) <= 2)
+  const favourites = items.filter(isFavourite).sort((a, b) => (a.status === 'sold') - (b.status === 'sold'))
+  const justSold = items.filter(i => i.status === 'sold')
+    .sort((a, b) => (b.sold_at || '').localeCompare(a.sold_at || '') || b.id - a.id)
+    .slice(0, 3)
+  const base = view === 'fav' ? favourites : view === 'sold' ? justSold : soonOn ? leavingSoon : available
   const allCats = ['All', ...CATS].map(name => ({
     name, on: cat === name,
     count: name === 'All' ? base.length : base.filter(i => i.cat === name).length,
@@ -139,7 +169,6 @@ export default function App() {
   const qLow = q.trim().toLowerCase()
   const shown = base
     .filter(i => (cat === 'All' || i.cat === cat) && (!qLow || (i.title + ' ' + i.cat).toLowerCase().includes(qLow)))
-    .sort((a, b) => (a.deadline ? daysLeft(a.deadline) : 9999) - (b.deadline ? daysLeft(b.deadline) : 9999))
 
   const ready = dTitle.trim() && dPrice.trim() && dCat
   const postHint = !dTitle.trim() ? 'Add a name' : !dPrice.trim() ? 'Add a price' : !dCat ? 'Pick a category' : 'Ready to post'
@@ -149,16 +178,8 @@ export default function App() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#F6F4EE' }}>
 
-      {/* Demo bar */}
-      <div style={{ background: '#1B1B1A', color: '#F6F4EE', padding: '8px 20px', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', fontSize: 13 }}>
-        <span style={{ opacity: 0.85 }}>Prototype · verified campus resident, no login yet. Viewing as:</span>
-        {Object.keys(NAMES).map(k => (
-          <button key={k} onClick={() => { setMe(k); setActiveThread(null); setConfirmId(null); setTab('market') }}
-            aria-pressed={me === k}
-            style={{ minHeight: 32, padding: '0 12px', borderRadius: 999, fontSize: 13, fontWeight: 600, border: '1px solid #F6F4EE', background: me === k ? '#F6F4EE' : 'transparent', color: me === k ? '#1B1B1A' : '#F6F4EE' }}>
-            {NAMES[k]}
-          </button>
-        ))}
+      <div style={{ background: '#1B1B1A', color: '#F6F4EE', padding: '8px 20px', textAlign: 'center', fontSize: 13 }}>
+        Test version · made-up data
       </div>
 
       {/* Header */}
@@ -252,16 +273,25 @@ export default function App() {
                   style={{ width: '100%', height: 48, border: '1px solid #8C887B', borderRadius: 12, padding: '0 14px', fontSize: 16, background: '#fff' }} />
               </label>
               <div role="group" aria-label="Status" style={{ display: 'flex', background: '#E7E4DA', borderRadius: 12, padding: 4, gap: 4 }}>
-                {[['avail', 'Available'], ['sold', 'My sold & bought']].map(([v, label]) => (
-                  <button key={v} onClick={() => { setView(v); setCat('All') }} aria-pressed={view === v}
-                    style={{ minHeight: 40, padding: '0 16px', border: 'none', borderRadius: 9, fontWeight: 700, fontSize: 15, background: view === v ? (v === 'avail' ? '#0B4F2A' : '#33332F') : 'transparent', color: view === v ? '#fff' : '#33332F' }}>
+                {[['avail', 'Available'], ['fav', '♥ My favourites'], ['sold', 'Just sold']].map(([v, label]) => (
+                  <button key={v} onClick={() => { setView(v); setCat('All'); setSoonOn(false) }} aria-pressed={view === v}
+                    style={{ minHeight: 44, padding: '0 12px', border: 'none', borderRadius: 9, fontWeight: 700, fontSize: 15, background: view === v ? (v === 'avail' ? '#0B4F2A' : '#33332F') : 'transparent', color: view === v ? '#fff' : '#33332F' }}>
                     {label}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div role="group" aria-label="Category" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {view === 'avail' && (
+              <button onClick={() => { setSoonOn(on => !on); setCat('All') }} aria-pressed={soonOn}
+                style={{ alignSelf: 'flex-start', minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid #8F1B14', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: soonOn ? '#8F1B14' : '#FFE0DC', color: soonOn ? '#fff' : '#8F1B14' }}>
+                Leaving soon · within 2 days
+                <span style={{ background: '#fff', color: '#8F1B14', borderRadius: 999, fontSize: 14, padding: '1px 9px' }}>{leavingSoon.length}</span>
+                {soonOn && <span aria-hidden="true">✕</span>}
+              </button>
+            )}
+
+            <div role="group" aria-label="Category" className="category-row">
               {allCats.map(({ name, count, on }) => (
                 <button key={name} onClick={() => setCat(name)} aria-pressed={on} style={chipStyle(on)}>
                   {name}
@@ -271,13 +301,17 @@ export default function App() {
             </div>
 
             <div style={{ fontSize: 14, color: '#4A4A48' }}>
-              {shown.length} {shown.length === 1 ? 'item' : 'items'} {view === 'avail' ? 'available' : 'sold, visible only to you and the other person'}{cat !== 'All' ? ' in ' + cat : ''}{view === 'avail' ? ' · soonest deadline first' : ''}
+              {shown.length} {shown.length === 1 ? 'item' : 'items'}{cat !== 'All' ? ' in ' + cat : ''}{' · '}
+              {view === 'fav' ? 'you hearted, messaged about or bought. Sold ones are grey.'
+                : view === 'sold' ? 'recently sold, no longer available'
+                : soonOn ? 'must go within 2 days'
+                : 'available, soonest deadline first'}
             </div>
 
             {shown.length === 0 && (
               <div style={{ background: '#fff', border: '1px dashed #BDB9AD', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#4A4A48' }}>
                 <div style={{ fontWeight: 700, fontSize: 18, color: '#1B1B1A' }}>Nothing here yet</div>
-                <div style={{ marginTop: 6 }}>Try another category, or be the first to post one.</div>
+                <div style={{ marginTop: 6 }}>{view === 'fav' ? 'Tap the heart on an item to keep an eye on it.' : 'Try another category or search.'}</div>
               </div>
             )}
 
@@ -287,18 +321,29 @@ export default function App() {
                 const mine = it.seller === me
                 const tint = TINT[it.cat]
                 const confirming = confirmId === it.id
+                const liked = likedIds.includes(it.id)
+                const hasChat = myThreads.some(t => t.itemId === it.id)
+                const reason = view !== 'fav' ? '' : it.buyer === me ? '' : contacted(it) ? 'You messaged about this' : 'You hearted this'
                 let hasDeadline = !!it.deadline && !sold
                 let deadlineLabel = '', deadlineStyle = {}
                 if (hasDeadline) {
                   const d = daysLeft(it.deadline)
                   deadlineLabel = (d < 0 ? 'Past deadline · ' : 'Must sell by ') + fmtDate(it.deadline) + (d >= 0 ? ' · ' + (d === 0 ? 'today' : d === 1 ? '1 day left' : d + ' days left') : '')
-                  deadlineStyle = { fontSize: 14, fontWeight: 700, padding: '8px 10px', borderRadius: 8, background: d <= 3 ? '#FFE0DC' : '#FFE8C2', color: d <= 3 ? '#8F1B14' : '#6B3A00' }
+                  deadlineStyle = { fontSize: 14, fontWeight: 700, padding: '8px 10px', borderRadius: 8, background: d <= 2 ? '#FFE0DC' : '#FFE8C2', color: d <= 2 ? '#8F1B14' : '#6B3A00' }
                 }
                 return (
-                  <article key={it.id} style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid #E1DED5', opacity: sold ? 0.92 : 1 }}>
+                  <article key={it.id} style={{ background: sold ? '#ECEBE6' : '#fff', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid #E1DED5', color: sold ? '#55544F' : undefined }}>
                     <div style={{ height: 110, boxSizing: 'border-box', padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: sold ? '#D9D7CF' : tint[0], color: sold ? '#33332F' : tint[1] }}>
                       <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', opacity: 0.9 }}>{it.cat}</span>
-                      <span style={statusBadge(sold)}>{sold ? 'Sold' : 'Available'}</span>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
+                        <span style={statusBadge(sold)}>{sold ? 'Sold' : 'Available'}</span>
+                        {!mine && (!sold || liked) && (
+                          <button onClick={() => toggleHeart(it.id)} aria-pressed={liked} aria-label={(liked ? 'Remove from favourites: ' : 'Add to favourites: ') + it.title}
+                            style={{ width: 46, height: 46, borderRadius: 999, border: 'none', background: '#fff', fontSize: 24, lineHeight: 1, color: liked ? '#C4271B' : '#6B6A64' }}>
+                            {liked ? '♥' : '♡'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
@@ -307,9 +352,10 @@ export default function App() {
                       </div>
                       <div style={{ fontSize: 14, color: '#4A4A48' }}>
                         {sold
-                          ? (mine ? 'You sold this to ' + NAMES[it.buyer] : 'You bought this from ' + NAMES[it.seller])
-                          : (mine ? 'Listed by you' : 'Sold by ' + NAMES[it.seller])}
+                          ? (mine ? 'You sold this to ' + NAMES[it.buyer] : it.buyer === me ? 'You bought this from ' + NAMES[it.seller] : soldLabel(it.sold_at))
+                          : (mine ? 'Listed by you' : 'Seller: ' + NAMES[it.seller])}
                       </div>
+                      {reason && <div style={{ fontSize: 13, fontWeight: 700 }}>{reason}</div>}
                       {hasDeadline && <div style={deadlineStyle}>{deadlineLabel}</div>}
                       <div style={{ flex: 1 }} />
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -327,7 +373,7 @@ export default function App() {
                         {!sold && mine && (
                           <div style={{ flex: 1, minHeight: 46, display: 'flex', alignItems: 'center', fontSize: 14, fontWeight: 600, color: '#4A4A48' }}>This is your listing</div>
                         )}
-                        {sold && (
+                        {sold && hasChat && (
                           <button onClick={() => openChat(it)} style={{ flex: 1, minHeight: 46, border: '1.5px solid #6B6A64', borderRadius: 10, background: '#fff', color: '#33332F', fontWeight: 700, fontSize: 15 }}>Open chat</button>
                         )}
                       </div>
@@ -410,7 +456,7 @@ export default function App() {
       </main>
 
       <footer style={{ padding: '16px 20px', textAlign: 'center', fontSize: 13, color: '#4A4A48' }}>
-        Only current CIUP Paris residents · Sold items disappear for everyone except buyer and seller
+        For CIUP Paris residents · Test version, please don't enter real personal data
       </footer>
     </div>
   )
