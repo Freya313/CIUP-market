@@ -1,7 +1,8 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
+import { isConfigured, loadMarket, postItem, buyItem, findOrCreateThread, sendMessage } from './db.js'
 
-const TODAY = new Date('2026-11-24T00:00:00')
-const CATS = ['Furniture', 'Electronics', 'Books', 'Kitchen', 'Clothing', 'Bikes & Sports', 'Other']
+const TODAY = new Date(new Date().setHours(0, 0, 0, 0))
+const CATS = ['Furniture', 'Home decor', 'Storage & organization', 'Cleaning & household essentials', 'Kitchen', 'Electronics', 'Books', 'Clothing', 'Gym stuff']
 const NAMES = { lea: 'Léa', tomas: 'Tomás', aiko: 'Aiko' }
 const TINT = {
   'Furniture':     ['#EBDDC6', '#4A3417'],
@@ -9,32 +10,11 @@ const TINT = {
   'Books':         ['#F2D9D9', '#6B1F1F'],
   'Kitchen':       ['#DCEBD3', '#25501A'],
   'Clothing':      ['#E6D9F0', '#40236B'],
-  'Bikes & Sports':['#D2ECEA', '#14504B'],
-  'Other':         ['#E4E2DC', '#33332F'],
+  'Gym stuff':     ['#D2ECEA', '#14504B'],
+  'Home decor':    ['#F7E3D0', '#6B3410'],
+  'Storage & organization':          ['#E4E2DC', '#33332F'],
+  'Cleaning & household essentials': ['#F5EEC4', '#524500'],
 }
-
-const INITIAL_ITEMS = [
-  { id: 1, title: 'Desk lamp',                    cat: 'Electronics',    price: 8,  seller: 'aiko',  status: 'avail', deadline: '2026-11-28', buyer: null },
-  { id: 2, title: 'Mini fridge',                  cat: 'Kitchen',        price: 45, seller: 'tomas', status: 'avail', deadline: '2026-11-26', buyer: null },
-  { id: 3, title: 'Intro to Economics textbook',  cat: 'Books',          price: 12, seller: 'lea',   status: 'avail', deadline: '',           buyer: null },
-  { id: 4, title: 'City bike, 7 gears',           cat: 'Bikes & Sports', price: 70, seller: 'aiko',  status: 'avail', deadline: '2026-12-10', buyer: null },
-  { id: 5, title: 'Winter coat, size M',          cat: 'Clothing',       price: 20, seller: 'tomas', status: 'avail', deadline: '',           buyer: null },
-  { id: 6, title: 'Bookshelf',                    cat: 'Furniture',      price: 25, seller: 'aiko',  status: 'avail', deadline: '2026-12-01', buyer: null },
-  { id: 7, title: 'Rice cooker',                  cat: 'Kitchen',        price: 10, seller: 'tomas', status: 'sold',  deadline: '',           buyer: 'lea' },
-  { id: 8, title: 'Monitor 24 inch',              cat: 'Electronics',    price: 60, seller: 'aiko',  status: 'sold',  deadline: '',           buyer: 'tomas' },
-  { id: 9, title: 'Desk chair',                   cat: 'Furniture',      price: 15, seller: 'lea',   status: 'avail', deadline: '2026-11-25', buyer: null },
-]
-
-const INITIAL_THREADS = [
-  { id: 't1', itemId: 6, buyer: 'lea', msgs: [
-    { from: 'lea',  text: 'Hi! Is the bookshelf still available?' },
-    { from: 'aiko', text: 'Yes! I can drop it at your room tomorrow evening.' },
-  ]},
-  { id: 't2', itemId: 7, buyer: 'lea', msgs: [
-    { from: 'lea',   text: 'I will take the rice cooker.' },
-    { from: 'tomas', text: 'Great, it is yours. Come by room 214 anytime.' },
-  ]},
-]
 
 function daysLeft(iso) {
   return Math.round((new Date(iso + 'T00:00:00') - TODAY) / 86400000)
@@ -58,19 +38,58 @@ export default function App() {
   const [sellOpen, setSellOpen]   = useState(false)
   const [confirmId, setConfirmId] = useState(null)
   const [toast, setToast]         = useState('')
-  const [activeThread, setActiveThread] = useState('t1')
+  const [activeThread, setActiveThread] = useState(null)
   const [chatDraft, setChatDraft] = useState('')
   const [dTitle, setDTitle]       = useState('')
   const [dPrice, setDPrice]       = useState('')
   const [dDeadline, setDDeadline] = useState('')
   const [dCat, setDCat]           = useState('')
-  const [items, setItems]         = useState(INITIAL_ITEMS)
-  const [threads, setThreads]     = useState(INITIAL_THREADS)
+  const [items, setItems]         = useState([])
+  const [threads, setThreads]     = useState([])
+  const [loading, setLoading]     = useState(isConfigured)
+  const [loadError, setLoadError] = useState('')
+  const [busy, setBusy]           = useState(false)
 
   const flash = useCallback((msg) => {
     setToast(msg)
     setTimeout(() => setToast(''), 3500)
   }, [])
+
+  const refresh = useCallback(async () => {
+    try {
+      const data = await loadMarket()
+      setItems(data.items)
+      setThreads(data.threads)
+      setLoadError('')
+    } catch (e) {
+      console.error(e)
+      setLoadError('Could not reach the database: ' + e.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  // Poll so other people's listings and messages show up without a reload.
+  useEffect(() => {
+    if (!isConfigured) return
+    refresh()
+    const timer = setInterval(refresh, 5000)
+    return () => clearInterval(timer)
+  }, [refresh])
+
+  const run = async (action) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await action()
+      await refresh()
+    } catch (e) {
+      console.error(e)
+      flash('That did not work: ' + e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const visible = (it) => it.status === 'avail' || it.seller === me || it.buyer === me
 
@@ -79,22 +98,38 @@ export default function App() {
     return it && (t.buyer === me || it.seller === me)
   })
 
-  const openChat = (it) => {
-    let t = threads.find(x => x.itemId === it.id && (x.buyer === me || it.seller === me))
-    if (!t) {
-      t = { id: 't' + Date.now(), itemId: it.id, buyer: me, msgs: [] }
-      setThreads(prev => [...prev, t])
-    }
-    setActiveThread(t.id)
+  const openChat = (it) => run(async () => {
+    const buyer = it.seller === me ? it.buyer : me
+    const id = await findOrCreateThread(it.id, buyer)
+    setActiveThread(id)
     setTab('messages')
-  }
+  })
 
   const sendMsg = () => {
     const text = chatDraft.trim()
     if (!text || !at) return
-    setThreads(prev => prev.map(t => t.id === at.id ? { ...t, msgs: [...t.msgs, { from: me, text }] } : t))
-    setChatDraft('')
+    run(async () => {
+      await sendMessage(at.id, me, text)
+      setChatDraft('')
+    })
   }
+
+  const post = () => {
+    if (!ready) return
+    run(async () => {
+      await postItem({ title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, deadline: dDeadline })
+      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setCat('All'); setView('avail')
+      flash('Your item is live for all residents.')
+    })
+  }
+
+  const buy = (it) => run(async () => {
+    const bought = await buyItem(it.id, me)
+    setConfirmId(null)
+    flash(bought
+      ? 'Bought "' + it.title + '". Message ' + NAMES[it.seller] + ' to arrange pickup.'
+      : 'Sorry, "' + it.title + '" has just been sold.')
+  })
 
   const base = items.filter(it => visible(it) && (view === 'avail' ? it.status === 'avail' : it.status === 'sold'))
   const allCats = ['All', ...CATS].map(name => ({
@@ -155,6 +190,14 @@ export default function App() {
           <div role="status" style={{ background: '#0B4F2A', color: '#fff', padding: '12px 16px', borderRadius: 12, fontWeight: 600, fontSize: 15 }}>{toast}</div>
         )}
 
+        {(!isConfigured || loadError) && (
+          <div role="alert" style={{ background: '#FFE0DC', color: '#8F1B14', padding: '12px 16px', borderRadius: 12, fontWeight: 600, fontSize: 15 }}>
+            {isConfigured ? loadError : 'Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.'}
+          </div>
+        )}
+
+        {loading && <div role="status" style={{ fontSize: 15, color: '#4A4A48' }}>Loading…</div>}
+
         {/* Sell panel */}
         {sellOpen && (
           <section aria-label="Post an item" style={{ background: '#fff', border: '2px solid #1F4FD8', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -189,12 +232,8 @@ export default function App() {
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
               <button
-                onClick={() => {
-                  if (!ready) return
-                  setItems(prev => [{ id: Date.now(), title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, status: 'avail', deadline: dDeadline, buyer: null }, ...prev])
-                  setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setCat('All'); setView('avail')
-                  flash('Your item is live for all residents.')
-                }}
+                onClick={post}
+                disabled={busy}
                 style={{ minHeight: 52, padding: '0 28px', border: 'none', borderRadius: 12, fontWeight: 800, fontSize: 17, color: '#fff', background: ready ? '#0B6B3A' : '#6B6A64', cursor: ready ? 'pointer' : 'default' }}>
                 Post it
               </button>
@@ -246,7 +285,7 @@ export default function App() {
               {shown.map(it => {
                 const sold = it.status === 'sold'
                 const mine = it.seller === me
-                const tint = TINT[it.cat] || TINT['Other']
+                const tint = TINT[it.cat]
                 const confirming = confirmId === it.id
                 let hasDeadline = !!it.deadline && !sold
                 let deadlineLabel = '', deadlineStyle = {}
@@ -278,13 +317,8 @@ export default function App() {
                           <>
                             <button onClick={() => openChat(it)} style={{ flex: '1 1 110px', minHeight: 46, border: '1.5px solid #1F4FD8', borderRadius: 10, background: '#fff', color: '#1F4FD8', fontWeight: 700, fontSize: 15 }}>Message</button>
                             <button
-                              onClick={() => {
-                                if (confirming) {
-                                  setItems(prev => prev.map(x => x.id === it.id ? { ...x, status: 'sold', buyer: me } : x))
-                                  setConfirmId(null)
-                                  flash('Bought "' + it.title + '". Message ' + NAMES[it.seller] + ' to arrange pickup.')
-                                } else setConfirmId(it.id)
-                              }}
+                              onClick={() => confirming ? buy(it) : setConfirmId(it.id)}
+                              disabled={busy}
                               style={{ flex: '1 1 110px', minHeight: 46, border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 15, color: '#fff', background: confirming ? '#0B4F2A' : '#1F4FD8' }}>
                               {confirming ? 'Confirm: buy for €' + it.price : 'Buy'}
                             </button>
