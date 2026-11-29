@@ -1,41 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase, isConfigured, unwrap } from './db.js'
-
-const card = { background: '#fff', border: '1px solid #E1DED5', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }
-const field = { display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600, fontSize: 14 }
-const input = { height: 48, border: '1px solid #8C887B', borderRadius: 10, padding: '0 12px', fontSize: 16, background: '#fff' }
-const primary = { minHeight: 48, padding: '0 22px', border: 'none', borderRadius: 12, background: '#1F4FD8', color: '#fff', fontWeight: 700, fontSize: 16 }
-const secondary = { minHeight: 44, padding: '0 14px', border: '1px solid #BDB9AD', borderRadius: 10, background: '#fff', fontWeight: 600, color: '#1B1B1A' }
-
-const today = () => new Date().toLocaleDateString('en-CA')
-const fmtDate = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-
-// Runs a form action and keeps track of the message to show.
-function useAction() {
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState(null)
-  const run = async (action) => {
-    setBusy(true); setNote(null)
-    try {
-      const text = await action()
-      if (text) setNote({ ok: true, text })
-    } catch (e) {
-      setNote({ ok: false, text: e.message })
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, note, run }
-}
-
-function Note({ note }) {
-  if (!note) return null
-  return <div role={note.ok ? 'status' : 'alert'} style={{ padding: '10px 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, background: note.ok ? '#CFF0D9' : '#FFE0DC', color: note.ok ? '#0B4F2A' : '#8F1B14' }}>{note.text}</div>
-}
-
-function Field({ label, ...props }) {
-  return <label style={field}>{label}<input style={input} required {...props} /></label>
-}
+import Market from './Market.jsx'
+import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
 function useHouses() {
   const [houses, setHouses] = useState([])
@@ -228,6 +194,7 @@ function Members({ myId }) {
 
 function SignedIn({ userId }) {
   const [state, setState] = useState(null)
+  const [tab, setTab] = useState('market')
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -248,16 +215,25 @@ function SignedIn({ userId }) {
   }
   if (!verified) return <Unverified profile={profile} reload={load} />
 
+  const isAdmin = profile.role === 'admin'
   return (
     <>
-      <section style={card}>
-        <h1 style={{ margin: 0, fontSize: 22 }}>Welcome, {profile.full_name}</h1>
-        <div style={{ alignSelf: 'flex-start', background: '#CFF0D9', color: '#0B4F2A', fontWeight: 800, fontSize: 13, padding: '5px 10px', borderRadius: 999 }}>✓ Verified CIUP resident</div>
-        {profile.role !== 'admin' && <p style={{ margin: 0 }}>Your verification is valid until {fmtDate(profile.verified_until)}.</p>}
-        <p style={{ margin: 0, color: '#4A4A48' }}>The marketplace for verified residents is the next step.</p>
-      </section>
-      {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList />}
-      {profile.role === 'admin' && <Members myId={profile.id} />}
+      <nav aria-label="Sections" style={{ display: 'flex', gap: 8 }}>
+        {[['market', 'Market'], ['account', 'My account']].map(([key, label]) => (
+          <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} style={tab === key ? primary : secondary}>{label}</button>
+        ))}
+      </nav>
+      {tab === 'market' ? <Market userId={profile.id} isAdmin={isAdmin} /> : (
+        <div style={{ width: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <section style={card}>
+            <h1 style={{ margin: 0, fontSize: 22 }}>Welcome, {profile.full_name}</h1>
+            <div style={{ alignSelf: 'flex-start', background: '#CFF0D9', color: '#0B4F2A', fontWeight: 800, fontSize: 13, padding: '5px 10px', borderRadius: 999 }}>✓ Verified CIUP resident</div>
+            {!isAdmin && <p style={{ margin: 0 }}>Your verification is valid until {fmtDate(profile.verified_until)}.</p>}
+          </section>
+          {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList />}
+          {isAdmin && <Members myId={profile.id} />}
+        </div>
+      )}
     </>
   )
 }
@@ -288,7 +264,7 @@ export default function Account() {
         <div style={{ fontWeight: 800, fontSize: 20 }}>CIUP market</div>
         {session && <button style={secondary} onClick={() => supabase.auth.signOut()}>Sign out</button>}
       </header>
-      <main style={{ maxWidth: 480, margin: '0 auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>{content}</main>
+      <main style={{ maxWidth: session ? 1180 : 480, margin: '0 auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>{content}</main>
     </div>
   )
 }
