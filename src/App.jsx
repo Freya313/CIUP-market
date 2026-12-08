@@ -11,6 +11,12 @@ const NAMES = { lea: 'Léa', tomas: 'Tomás', aiko: 'Aiko' }
 function daysLeft(iso) {
   return Math.round((new Date(iso + 'T00:00:00') - TODAY) / 86400000)
 }
+// The date n days from today, as YYYY-MM-DD in the visitor's own time zone.
+function isoIn(n) {
+  const d = new Date(TODAY)
+  d.setDate(d.getDate() + n)
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(x => String(x).padStart(2, '0')).join('-')
+}
 function fmtDate(iso, locale) {
   return new Date(iso + 'T00:00:00').toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })
 }
@@ -55,6 +61,7 @@ export default function App() {
   const [condition, setCondition] = useState('')
   const [size, setSize]           = useState('')
   const [sort, setSort]           = useState('soon')
+  const [goBy, setGoBy]           = useState('')
   const [dCondition, setDCondition] = useState('')
   const [dSize, setDSize]         = useState('')
   const [hearts, setHearts]       = useState(readHearts)
@@ -171,17 +178,23 @@ export default function App() {
     && (maxPrice === '' || i.price <= Number(maxPrice))
     && (!condition || i.condition === condition)
     && (!activeSize || i.size === activeSize)
+    && (!goBy || (i.status === 'avail' && urgency(i) <= daysLeft(goBy)))
     && (!qLow || (i.title + ' ' + searchText(i.cat)).toLowerCase().includes(qLow)))
+  if (sort === 'soon' && goBy) shown.sort((a, b) => urgency(a) - urgency(b))
   if (sort === 'newest') shown.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
   if (sort === 'cheap') shown.sort((a, b) => a.price - b.price)
   if (sort === 'dear') shown.sort((a, b) => b.price - a.price)
 
-  const clearFilters = () => { setCat(''); setMaxPrice(''); setCondition(''); setSize(''); setPanel('') }
+  const clearFilters = () => { setCat(''); setMaxPrice(''); setCondition(''); setSize(''); setGoBy(''); setPanel('') }
+  // Choosing a date also puts the most urgent items first.
+  const pickGoBy = (date) => { setGoBy(date); setSort('soon'); setPanel('') }
+  const byLabel = goBy && t.byDate(fmtDate(goBy, t.locale))
   const priceOptions = [['', t.anyPrice], ...['10', '20', '50'].map(n => [n, t.upTo(t.price(n))])]
   const conditionOptions = [['', t.anyCondition], ...CONDITIONS.map(c => [c, t.conditions[c]])]
   const sortOptions = ['soon', 'newest', 'cheap', 'dear'].map(s => [s, t.sorts[s]])
   const filterMenus = [
     ['category', t.category, cat],
+    ...(view !== 'sold' ? [['goby', t.mustGoBy, goBy]] : []),
     ['price', t.priceFilter, maxPrice],
     ['condition', t.condition, condition],
     ...(sizes.length ? [['size', t.size, activeSize]] : []),
@@ -192,6 +205,7 @@ export default function App() {
     maxPrice && [t.upTo(t.price(maxPrice)), () => setMaxPrice('')],
     condition && [t.conditions[condition], () => setCondition('')],
     activeSize && [t.size + ' ' + activeSize, () => setSize('')],
+    goBy && [byLabel, () => setGoBy('')],
   ].filter(Boolean)
 
   const dCatOk = dCat.includes('/')
@@ -342,6 +356,16 @@ export default function App() {
                   <CategoryPicker value={cat} t={t} lang={lang}
                     countFor={path => base.filter(i => isIn(i.cat, path)).length}
                     onPick={path => { setCat(path); if (path && !childrenOf(path).length) setPanel('') }} />
+                )}
+                {panel === 'goby' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <Choices options={[['', t.anyDate], ...[7, 14, 30].map(n => [isoIn(n), t.withinDays(n)])]} value={goBy} onPick={pickGoBy} />
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600, fontSize: 14, maxWidth: 240 }}>
+                      {t.pickDate}
+                      <input type="date" defaultValue={goBy} min={isoIn(0)} onChange={e => { if (e.target.value >= isoIn(0)) pickGoBy(e.target.value) }}
+                        style={{ height: 48, border: '1px solid #8C887B', borderRadius: 10, padding: '0 12px', fontSize: 16 }} />
+                    </label>
+                  </div>
                 )}
                 {panel === 'price' && <Choices options={priceOptions} value={maxPrice} onPick={v => { setMaxPrice(v); setPanel('') }} />}
                 {panel === 'condition' && <Choices options={conditionOptions} value={condition} onPick={v => { setCondition(v); setPanel('') }} />}
