@@ -4,6 +4,7 @@ import { STRINGS, readLang, saveLang } from './i18n.js'
 import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf } from './categories.js'
 import { search } from './search.js'
 import { HELP } from './help.js'
+import Landing from './Landing.jsx'
 import { CategoryPicker, Choices, MultiChoices, TURQUOISE, INK, TEAL } from './filters.jsx'
 
 const MINT = '#DDF6EE'
@@ -35,11 +36,17 @@ function statusBadge(sold) {
   return { fontSize: 13, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '5px 10px', borderRadius: 999, background: sold ? '#33332F' : MINT, color: sold ? '#fff' : '#08503F' }
 }
 
+// The welcome page shows until the visitor has gone into the market once.
+const INTRO_KEY = 'ciup-seen-intro'
+function seenIntro() {
+  try { return localStorage.getItem(INTRO_KEY) === '1' } catch { return false }
+}
+
 // The test has no login: every visitor uses the same demo resident.
 const me = 'lea'
 
 export default function App() {
-  const [tab, setTab]             = useState('market')
+  const [tab, setTab]             = useState(() => seenIntro() ? 'market' : 'home')
   const [cat, setCat]             = useState('')
   const [view, setView]           = useState('avail')
   const [q, setQ]                 = useState('')
@@ -77,6 +84,12 @@ export default function App() {
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   const chooseLang = (next) => { setLang(next); saveLang(next) }
+  const enter = (selling) => {
+    try { localStorage.setItem(INTRO_KEY, '1') } catch { /* storage blocked */ }
+    setSellOpen(selling)
+    setTab('market')
+    window.scrollTo(0, 0)
+  }
 
   const flash = useCallback((text) => {
     setToast({ text })
@@ -247,9 +260,14 @@ export default function App() {
         </div>
       </div>
 
+      {tab === 'home' && <Landing lang={lang} onBrowse={() => enter(false)} onSell={() => enter(true)} />}
+
+      {tab !== 'home' && (<>
       {/* Header */}
       <header style={{ background: TURQUOISE, padding: '12px 20px', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-        <img src="/logo.svg" alt="Csifacile" width="141" height="72" style={{ display: 'block', background: '#fff', borderRadius: 14, padding: '4px 10px', boxSizing: 'content-box' }} />
+        <button onClick={() => { setTab('home'); setSellOpen(false); window.scrollTo(0, 0) }} style={{ border: 'none', background: '#fff', borderRadius: 14, padding: '4px 10px' }}>
+          <img src="/logo.svg" alt="Csifacile" width="141" height="72" style={{ display: 'block' }} />
+        </button>
         <nav style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-label={t.sections}>
           {[['market', t.market], ['messages', t.messages]].map(([key, label]) => (
             <button key={key} onClick={() => setTab(key)} aria-pressed={tab === key}
@@ -594,6 +612,7 @@ export default function App() {
         )}
 
       </main>
+      </>)}
 
       <footer style={{ padding: '16px 20px', textAlign: 'center', fontSize: 13, color: '#4A4A48' }}>
         {t.footer}
