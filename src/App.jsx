@@ -445,7 +445,7 @@ export default function App() {
                 let deadlineLabel = '', deadlineStyle = {}
                 if (hasDeadline) {
                   const d = daysLeft(it.deadline)
-                  deadlineLabel = d < 0 ? t.pastDeadline(fmtDate(it.deadline, t.locale)) : t.mustSellBy(fmtDate(it.deadline, t.locale), d)
+                  deadlineLabel = d < 0 ? t.pastDeadline : t.daysLeft(d)
                   deadlineStyle = { fontSize: 14, fontWeight: 700, padding: '8px 10px', borderRadius: 8, background: d <= 2 ? '#FFE0DC' : '#FFE8C2', color: d <= 2 ? '#8F1B14' : '#6B3A00' }
                 }
                 return (
