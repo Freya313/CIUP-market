@@ -202,10 +202,7 @@ export default function App() {
 
       {/* Header */}
       <header style={{ background: TURQUOISE, padding: '12px 20px', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 36, height: 36, borderRadius: 10, background: INK, color: TURQUOISE, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15 }} aria-hidden="true">C</div>
-          <div style={{ fontWeight: 800, fontSize: 20, letterSpacing: '-0.02em' }}>CIUP market</div>
-        </div>
+        <img src="/logo.svg" alt="Csifacile" width="141" height="72" style={{ display: 'block', background: '#fff', borderRadius: 14, padding: '4px 10px', boxSizing: 'content-box' }} />
         <nav style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-label={t.sections}>
           {[['market', t.market], ['messages', t.messages]].map(([key, label]) => (
             <button key={key} onClick={() => setTab(key)} aria-pressed={tab === key}
