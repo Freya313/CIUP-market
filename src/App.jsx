@@ -55,6 +55,7 @@ export default function App() {
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy]           = useState(false)
   const [soonOn, setSoonOn]       = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [hearts, setHearts]       = useState(readHearts)
   const [lang, setLang]           = useState(readLang)
   const t = STRINGS[lang]
@@ -286,23 +287,36 @@ export default function App() {
               </div>
             </div>
 
-            {view === 'avail' && (
-              <button onClick={() => { setSoonOn(on => !on); setCat('All') }} aria-pressed={soonOn}
-                style={{ alignSelf: 'flex-start', minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid #8F1B14', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: soonOn ? '#8F1B14' : '#FFE0DC', color: soonOn ? '#fff' : '#8F1B14' }}>
-                {t.leavingSoon}
-                <span style={{ background: '#fff', color: '#8F1B14', borderRadius: 999, fontSize: 14, padding: '1px 9px' }}>{leavingSoon.length}</span>
-                {soonOn && <span aria-hidden="true">✕</span>}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen} aria-controls="category-filter"
+                style={{ minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid ' + (cat !== 'All' ? TEAL : INK), fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: cat !== 'All' ? TURQUOISE : '#fff', color: INK }}>
+                {cat === 'All' ? t.filter : t.filter + ' · ' + t.cats[cat]}
+                <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
               </button>
-            )}
-
-            <div role="group" aria-label={t.category} className="category-row">
-              {allCats.map(({ name, count, on }) => (
-                <button key={name} onClick={() => setCat(name)} aria-pressed={on} style={chipStyle(on)}>
-                  {name === 'All' ? t.all : t.cats[name]}
-                  <span style={{ fontSize: 13, fontWeight: 700, padding: '1px 8px', borderRadius: 999, background: on ? '#fff' : '#E7E4DA', color: INK }}>{count}</span>
+              {cat !== 'All' && (
+                <button onClick={() => { setCat('All'); setFiltersOpen(false) }} aria-label={t.clearFilter}
+                  style={{ width: 48, minHeight: 48, borderRadius: 12, border: '1.5px solid #BDB9AD', background: '#fff', color: INK, fontSize: 18 }}>✕</button>
+              )}
+              {view === 'avail' && (
+                <button onClick={() => { setSoonOn(on => !on); setCat('All') }} aria-pressed={soonOn}
+                  style={{ minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid #8F1B14', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: soonOn ? '#8F1B14' : '#FFE0DC', color: soonOn ? '#fff' : '#8F1B14' }}>
+                  {t.leavingSoon}
+                  <span style={{ background: '#fff', color: '#8F1B14', borderRadius: 999, fontSize: 14, padding: '1px 9px' }}>{leavingSoon.length}</span>
+                  {soonOn && <span aria-hidden="true">✕</span>}
                 </button>
-              ))}
+              )}
             </div>
+
+            {filtersOpen && (
+              <div id="category-filter" role="group" aria-label={t.category} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, background: '#fff', border: '1px solid #E1DED5', borderRadius: 16, padding: 14 }}>
+                {allCats.map(({ name, count, on }) => (
+                  <button key={name} onClick={() => { setCat(name); setFiltersOpen(false) }} aria-pressed={on} style={chipStyle(on)}>
+                    {name === 'All' ? t.all : t.cats[name]}
+                    <span style={{ fontSize: 13, fontWeight: 700, padding: '1px 8px', borderRadius: 999, background: on ? '#fff' : '#E7E4DA', color: INK }}>{count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div style={{ fontSize: 14, color: '#4A4A48' }}>
               {t.itemCount(shown.length, cat !== 'All' ? t.cats[cat] : '')}{' · '}

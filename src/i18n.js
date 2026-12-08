@@ -39,6 +39,8 @@ const en = {
   tabSold: 'Just sold',
   leavingSoon: 'Leaving soon · within 2 days',
   all: 'All',
+  filter: 'Filter',
+  clearFilter: 'Remove filter',
   cats: {
     'Furniture': 'Furniture',
     'Home decor': 'Home decor',
@@ -129,6 +131,8 @@ const fr = {
   tabSold: 'Vendus',
   leavingSoon: 'Départ imminent · sous 2 jours',
   all: 'Tout',
+  filter: 'Filtrer',
+  clearFilter: 'Retirer le filtre',
   cats: {
     'Furniture': 'Meubles',
     'Home decor': 'Décoration',
