@@ -164,17 +164,15 @@ export default function App() {
     try { localStorage.setItem(FAVOURITES_KEY, JSON.stringify(next)) } catch { /* storage blocked */ }
   }
   const contacted = (it) => myThreads.some(th => th.itemId === it.id && th.msgs.some(m => m.from === me))
-  const isFavourite = (it) => likedIds.includes(it.id) || contacted(it) || it.buyer === me
+  // Sold items show only to people involved: own listings, hearted, messaged about or bought.
+  const isFavourite = (it) => likedIds.includes(it.id) || contacted(it) || it.buyer === me || (it.seller === me && it.status === 'sold')
 
   // Past deadlines sort with the items that have none.
   const urgency = (it) => it.deadline && daysLeft(it.deadline) >= 0 ? daysLeft(it.deadline) : 9999
   const available = items.filter(i => i.status === 'avail').sort((a, b) => urgency(a) - urgency(b))
   const leavingSoon = available.filter(i => urgency(i) <= 2)
   const favourites = items.filter(isFavourite).sort((a, b) => (a.status === 'sold') - (b.status === 'sold'))
-  const justSold = items.filter(i => i.status === 'sold')
-    .sort((a, b) => (b.sold_at || '').localeCompare(a.sold_at || '') || b.id - a.id)
-    .slice(0, 3)
-  const base = view === 'fav' ? favourites : view === 'sold' ? justSold : soonOn ? leavingSoon : available
+  const base = view === 'fav' ? favourites : soonOn ? leavingSoon : available
   // A size only counts while a category that has sizes is chosen.
   const sizes = sizesFor(cat)
   const activeSize = sizes.includes(size) ? size : ''
@@ -208,7 +206,7 @@ export default function App() {
   const sortOptions = ['soon', 'newest', 'cheap', 'dear'].map(s => [s, t.sorts[s]])
   const filterMenus = [
     ['category', t.category, cat],
-    ...(view !== 'sold' ? [['goby', t.mustGoBy, goBy]] : []),
+    ['goby', t.mustGoBy, goBy],
     ['price', t.priceFilter, maxPrice],
     ['condition', t.condition, condition],
     ...(sizes.length ? [['size', t.size, activeSize]] : []),
@@ -351,7 +349,7 @@ export default function App() {
                   style={{ width: '100%', height: 48, border: '1px solid #8C887B', borderRadius: 12, padding: '0 14px', fontSize: 16, background: '#fff' }} />
               </label>
               <div role="group" aria-label={t.status} style={{ display: 'flex', flexWrap: 'wrap', background: '#E7E4DA', borderRadius: 12, padding: 4, gap: 4 }}>
-                {[['avail', t.tabAvailable], ['fav', t.tabFavourites], ['sold', t.tabSold]].map(([v, label]) => (
+                {[['avail', t.tabAvailable], ['fav', t.tabFavourites]].map(([v, label]) => (
                   <button key={v} onClick={() => { setView(v); clearFilters(); setSoonOn(false) }} aria-pressed={view === v}
                     style={{ minHeight: 44, padding: '0 12px', border: 'none', borderRadius: 9, fontWeight: 700, fontSize: 15, background: view === v ? (v === 'avail' ? TEAL : '#33332F') : 'transparent', color: view === v ? '#fff' : '#33332F' }}>
                     {label}
@@ -419,7 +417,6 @@ export default function App() {
             <div style={{ fontSize: 14, color: '#4A4A48' }}>
               {t.itemCount(shown.length, cat ? catName(cat, lang) : '')}{' · '}
               {view === 'fav' ? t.aboutFavourites
-                : view === 'sold' ? t.aboutSold
                 : soonOn ? t.aboutSoon
                 : sort === 'soon' && q.trim() && !goBy ? t.aboutSearch
                 : sort === 'soon' ? t.aboutAvailable : t.sorts[sort].toLowerCase()}
@@ -443,7 +440,7 @@ export default function App() {
                 const confirming = confirmId === it.id
                 const liked = likedIds.includes(it.id)
                 const hasChat = myThreads.some(th => th.itemId === it.id)
-                const reason = view !== 'fav' ? '' : it.buyer === me ? '' : contacted(it) ? t.youMessaged : t.youHearted
+                const reason = view !== 'fav' || mine || it.buyer === me ? '' : contacted(it) ? t.youMessaged : t.youHearted
                 let hasDeadline = !!it.deadline && !sold
                 let deadlineLabel = '', deadlineStyle = {}
                 if (hasDeadline) {
