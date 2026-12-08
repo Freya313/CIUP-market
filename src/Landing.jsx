@@ -8,10 +8,10 @@ const TEXT = {
     browse: 'Browse the market',
     sell: 'Sell something',
     story: [
-      { photo: 'move-in', alt: 'A shopping trolley full of new home things', note: 'day one ✨', title: 'You move in', text: 'An empty room, one big trip to IKEA, maybe a vintage find or two. Suddenly it feels like home.' },
+      { photo: 'warehouse', alt: 'A shopping trolley with plants next to a stack of flat-pack boxes', note: 'day one ✨', title: 'You move in', text: 'An empty room, one big trip to IKEA, maybe a vintage find or two. Suddenly it feels like home.' },
       { photo: 'room', alt: 'A small student room with a desk, bags, boots and star garlands', note: 'just one more thing…', title: 'Then a year happens', text: 'Another poster, another pair of boots, a plant or two. The room does not get any bigger.' },
-      { photo: 'packing', alt: 'A sunny room full of moving boxes and cushions', note: 'wait, already?', title: 'Suddenly it is time to go', text: 'You bought it a few months ago, it still works, and there is no way it fits in your suitcase.' },
-      { photo: 'last-night', alt: 'Someone sleeping on a mattress next to stacked boxes', note: 'last night energy', title: 'And the clock is ticking', text: 'Add the date it has to be gone by, so neighbours see what is urgent first.' },
+      { photo: 'friends-boxes', position: 'center 55%', alt: 'Two friends laughing behind a pile of moving boxes', note: 'wait, already?', title: 'Suddenly it is time to go', text: 'You bought it a few months ago, it still works, and there is no way it fits in your suitcase.' },
+      { photo: 'moving-truck', alt: 'An open moving truck full of furniture and plants', note: 'moving day', title: 'And the clock is ticking', text: 'Add the date it has to be gone by, so neighbours see what is urgent first.' },
     ],
     whyTitle: 'Everyone has a reason',
     reasons: [
@@ -34,10 +34,10 @@ const TEXT = {
     browse: 'Voir les annonces',
     sell: 'Vendre un objet',
     story: [
-      { photo: 'move-in', alt: 'Un chariot rempli d’objets neufs pour la maison', note: 'jour un ✨', title: 'Vous emménagez', text: 'Une chambre vide, une grosse virée chez IKEA, une ou deux trouvailles vintage. On se sent vite chez soi.' },
+      { photo: 'warehouse', alt: 'Un chariot avec des plantes à côté d’une pile de meubles en kit', note: 'jour un ✨', title: 'Vous emménagez', text: 'Une chambre vide, une grosse virée chez IKEA, une ou deux trouvailles vintage. On se sent vite chez soi.' },
       { photo: 'room', alt: 'Une petite chambre étudiante avec un bureau, des sacs, des bottes et des guirlandes d’étoiles', note: 'juste un dernier truc…', title: 'Puis une année passe', text: 'Une affiche de plus, une paire de bottes de plus, une plante ou deux. La chambre, elle, ne grandit pas.' },
-      { photo: 'packing', alt: 'Une pièce ensoleillée remplie de cartons et de coussins', note: 'déjà ?', title: 'Soudain, il faut partir', text: 'Acheté il y a quelques mois, ça marche encore, et ça ne rentrera jamais dans la valise.' },
-      { photo: 'last-night', alt: 'Une personne endormie sur un matelas à côté de cartons', note: 'dernière nuit', title: 'Et le temps presse', text: 'Indiquez la date limite : les voisins voient d’abord ce qui est urgent.' },
+      { photo: 'friends-boxes', position: 'center 55%', alt: 'Deux amies qui rient derrière une pile de cartons', note: 'déjà ?', title: 'Soudain, il faut partir', text: 'Acheté il y a quelques mois, ça marche encore, et ça ne rentrera jamais dans la valise.' },
+      { photo: 'moving-truck', alt: 'Un camion de déménagement ouvert, rempli de meubles et de plantes', note: 'jour du départ', title: 'Et le temps presse', text: 'Indiquez la date limite : les voisins voient d’abord ce qui est urgent.' },
     ],
     whyTitle: 'Chacun a sa raison',
     reasons: [
@@ -90,7 +90,7 @@ export default function Landing({ lang, onBrowse, onSell }) {
       {text.story.map((step, i) => (
         <section className="landing-step" key={step.photo}>
           <figure className={'polaroid ' + (i % 2 ? 'tilt-right' : 'tilt-left')}>
-            <img src={'/landing/' + step.photo + '.jpg'} alt={step.alt} loading="lazy" />
+            <img src={'/landing/' + step.photo + '.jpg'} alt={step.alt} loading="lazy" style={{ objectPosition: step.position }} />
             <figcaption>{step.note}</figcaption>
           </figure>
           <div>
