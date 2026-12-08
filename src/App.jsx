@@ -9,17 +9,6 @@ const MINT = '#DDF6EE'
 const TODAY = new Date(new Date().setHours(0, 0, 0, 0))
 const CATS = ['Furniture', 'Home decor', 'Storage & organization', 'Cleaning & household essentials', 'Kitchen', 'Electronics', 'Books', 'Clothing', 'Gym stuff']
 const NAMES = { lea: 'Léa', tomas: 'Tomás', aiko: 'Aiko' }
-const TINT = {
-  'Furniture':     ['#EBDDC6', '#4A3417'],
-  'Electronics':   ['#D4E2F7', '#173A6B'],
-  'Books':         ['#F2D9D9', '#6B1F1F'],
-  'Kitchen':       ['#DCEBD3', '#25501A'],
-  'Clothing':      ['#E6D9F0', '#40236B'],
-  'Gym stuff':     ['#D2ECEA', '#14504B'],
-  'Home decor':    ['#F7E3D0', '#6B3410'],
-  'Storage & organization':          ['#E4E2DC', '#33332F'],
-  'Cleaning & household essentials': ['#F5EEC4', '#524500'],
-}
 
 function daysLeft(iso) {
   return Math.round((new Date(iso + 'T00:00:00') - TODAY) / 86400000)
@@ -334,7 +323,6 @@ export default function App() {
               {shown.map(it => {
                 const sold = it.status === 'sold'
                 const mine = it.seller === me
-                const tint = TINT[it.cat]
                 const confirming = confirmId === it.id
                 const liked = likedIds.includes(it.id)
                 const hasChat = myThreads.some(th => th.itemId === it.id)
@@ -348,7 +336,7 @@ export default function App() {
                 }
                 return (
                   <article key={it.id} style={{ background: sold ? '#ECEBE6' : '#fff', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid #E1DED5', color: sold ? '#55544F' : undefined }}>
-                    <div style={{ height: 110, boxSizing: 'border-box', padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: sold ? '#D9D7CF' : tint[0], color: sold ? '#33332F' : tint[1] }}>
+                    <div style={{ height: 110, boxSizing: 'border-box', padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: sold ? '#D9D7CF' : '#EFEFEC', color: sold ? '#33332F' : INK }}>
                       <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', opacity: 0.9 }}>{t.cats[it.cat]}</span>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
                         <span style={statusBadge(sold)}>{sold ? t.sold : t.available}</span>
