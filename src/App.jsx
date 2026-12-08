@@ -3,6 +3,7 @@ import { isConfigured, loadMarket, postItem, buyItem, findOrCreateThread, sendMe
 import { STRINGS, readLang, saveLang } from './i18n.js'
 import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf } from './categories.js'
 import { search } from './search.js'
+import { HELP } from './help.js'
 import { CategoryPicker, Choices, MultiChoices, TURQUOISE, INK, TEAL } from './filters.jsx'
 
 const MINT = '#DDF6EE'
@@ -72,6 +73,7 @@ export default function App() {
   const [hearts, setHearts]       = useState(readHearts)
   const [lang, setLang]           = useState(readLang)
   const t = STRINGS[lang]
+  const help = HELP[lang]
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   const chooseLang = (next) => { setLang(next); saveLang(next) }
@@ -258,6 +260,10 @@ export default function App() {
               )}
             </button>
           ))}
+          <button onClick={() => { setTab('help'); setSellOpen(false) }} aria-pressed={tab === 'help'} aria-label={help.button} title={help.button}
+            style={{ width: 44, height: 44, borderRadius: 999, border: '2px solid ' + INK, fontWeight: 800, fontSize: 20, background: tab === 'help' ? INK : 'transparent', color: tab === 'help' ? '#fff' : INK }}>
+            ?
+          </button>
         </nav>
         <button onClick={() => { setSellOpen(o => !o); setTab('market') }}
           style={{ minHeight: 48, padding: '0 22px', border: 'none', borderRadius: 12, background: INK, color: '#fff', fontWeight: 700, fontSize: 16 }}>
@@ -502,6 +508,20 @@ export default function App() {
                 )
               })}
             </div>
+          </section>
+        )}
+
+        {/* Questions and answers */}
+        {tab === 'help' && (
+          <section aria-label={help.title} style={{ width: '100%', maxWidth: 720, alignSelf: 'center', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <button onClick={() => setTab('market')} style={{ alignSelf: 'flex-start', minHeight: 44, padding: 0, border: 'none', background: 'none', color: TEAL, fontWeight: 700, fontSize: 15 }}>{help.back}</button>
+            <h1 style={{ margin: '0 0 6px', fontSize: 26 }}>{help.title}</h1>
+            {help.questions.map(([question, answer], i) => (
+              <details key={question} open={i < 2} style={{ background: '#fff', border: '1px solid #E1DED5', borderRadius: 12, padding: '0 16px' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 16, padding: '14px 0' }}>{question}</summary>
+                <p style={{ margin: '0 0 14px', fontSize: 15, lineHeight: 1.55, color: '#33332F' }}>{answer}</p>
+              </details>
+            ))}
           </section>
         )}
 
