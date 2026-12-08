@@ -1,6 +1,8 @@
 // Forgiving search: ignores accents and plurals, corrects typos and knows similar
 // words in English and French. It runs in the browser; nothing is sent anywhere.
-import { searchText } from './categories.js'
+import { searchText, colourName } from './categories.js'
+
+const nameText = (i) => [i.title, i.brand, colourName(i.color, 'en'), colourName(i.color, 'fr')].filter(Boolean).join(' ')
 
 // Words that mean (nearly) the same thing. Add to these lists as testers search.
 const SYNONYMS = [
@@ -129,7 +131,7 @@ export function search(items, query, everything = items) {
   const wanted = typed.filter(w => !IGNORE.has(w))
   if (!wanted.length) return { results: items, corrected: '' }
 
-  const titleWords = new Set(everything.flatMap(i => words(i.title)))
+  const titleWords = new Set(everything.flatMap(i => words(nameText(i))))
   const otherWords = new Set([...everything.flatMap(i => words(searchText(i.cat))), ...KNOWN])
   let changed = false
   const terms = wanted.map(word => {
@@ -139,7 +141,7 @@ export function search(items, query, everything = items) {
   })
 
   const scored = items.map(item => {
-    const title = words(item.title).map(stem)
+    const title = words(nameText(item)).map(stem)
     const category = words(searchText(item.cat)).map(stem)
     const each = terms.map(term => score(title, category, term.forms))
     return { item, worst: Math.min(...each), total: each.reduce((a, b) => a + b, 0) }

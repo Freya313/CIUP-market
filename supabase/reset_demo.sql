@@ -3,6 +3,8 @@
 -- Safe to run as often as you like, after schema.sql has been run once.
 
 alter table public.items add column if not exists sold_at timestamptz;
+alter table public.items add column if not exists color text check (color in ('black','white','grey','brown','beige','red','orange','yellow','green','blue','purple','pink','multi'));
+alter table public.items add column if not exists brand text check (char_length(brand) between 1 and 40);
 alter table public.items add column if not exists condition text check (condition in ('new','very_good','good','used'));
 alter table public.items add column if not exists size text check (char_length(size) <= 10);
 
@@ -75,6 +77,19 @@ select v.id, v.title, v.cat, v.price, v.seller, v.status,
 
 update public.items set condition = (array['very_good','good','good','used','new'])[1 + id % 5];
 update public.items set size = case id when 8 then 'M' when 38 then 'S' when 39 then '39' when 40 then 'M' end where id in (8, 38, 39, 40);
+
+update public.items i set color = v.color, brand = v.brand
+  from (values
+  (1, 'white', 'IKEA'), (2, 'white', 'Bosch'), (3, 'black', 'IKEA'), (4, 'white', 'IKEA'), (5, 'brown', 'IKEA'), (6, 'grey', null),
+  (7, 'purple', 'Decathlon'), (8, 'black', 'Uniqlo'), (9, 'multi', null), (10, 'black', null), (11, 'white', 'Moulinex'), (12, 'grey', 'Philips'),
+  (13, 'black', 'Samsung'), (14, 'white', 'IKEA'), (15, 'beige', 'IKEA'), (16, 'brown', null), (17, 'yellow', null), (18, 'orange', null),
+  (19, 'multi', null), (20, 'green', 'H&M'), (21, 'grey', 'IKEA'), (22, 'black', null), (23, 'beige', 'IKEA'), (24, 'red', 'Dyson'),
+  (25, 'blue', 'Philips'), (26, 'blue', null), (27, 'white', null), (28, 'black', 'Tefal'), (29, 'black', 'Samsung'), (30, 'black', 'Philips'),
+  (31, 'white', 'IKEA'), (32, 'blue', 'JBL'), (33, 'white', 'Logitech'), (34, 'white', null), (35, 'multi', null), (36, 'blue', null),
+  (37, 'multi', null), (38, 'yellow', 'Decathlon'), (39, 'brown', 'Zara'), (40, 'blue', 'Levi''s'), (41, 'black', 'Decathlon'), (42, 'pink', 'Decathlon'),
+  (43, 'green', 'Decathlon')
+  ) as v (id, color, brand)
+ where i.id = v.id;
 
 -- The tester has asked about the bookshelf (still available) and the rice cooker (now sold).
 insert into public.threads (id, item_id, buyer) values (1, 5, 'lea'), (2, 11, 'lea');

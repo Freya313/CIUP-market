@@ -1,9 +1,9 @@
 import { useState, useCallback, useEffect } from 'react'
 import { isConfigured, loadMarket, postItem, buyItem, findOrCreateThread, sendMessage } from './db.js'
 import { STRINGS, readLang, saveLang } from './i18n.js'
-import { CONDITIONS, catName, isIn, sizesFor, childrenOf } from './categories.js'
+import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf } from './categories.js'
 import { search } from './search.js'
-import { CategoryPicker, Choices, TURQUOISE, INK, TEAL } from './filters.jsx'
+import { CategoryPicker, Choices, MultiChoices, TURQUOISE, INK, TEAL } from './filters.jsx'
 
 const MINT = '#DDF6EE'
 const TODAY = new Date(new Date().setHours(0, 0, 0, 0))
@@ -63,6 +63,10 @@ export default function App() {
   const [size, setSize]           = useState('')
   const [sort, setSort]           = useState('soon')
   const [goBy, setGoBy]           = useState('')
+  const [colours, setColours]     = useState([])
+  const [brands, setBrands]       = useState([])
+  const [dColour, setDColour]     = useState('')
+  const [dBrand, setDBrand]       = useState('')
   const [dCondition, setDCondition] = useState('')
   const [dSize, setDSize]         = useState('')
   const [hearts, setHearts]       = useState(readHearts)
@@ -137,8 +141,8 @@ export default function App() {
   const post = () => {
     if (!ready) return
     run(async () => {
-      await postItem({ title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, deadline: dDeadline, condition: dCondition, size: sizesFor(dCat).includes(dSize) ? dSize : '' })
-      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setDCondition(''); setDSize(''); clearFilters(); setView('avail'); setSoonOn(false)
+      await postItem({ title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, deadline: dDeadline, condition: dCondition, size: sizesFor(dCat).includes(dSize) ? dSize : '', color: dColour, brand: tidyBrand(dBrand) })
+      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setDCondition(''); setDSize(''); setDColour(''); setDBrand(''); clearFilters(); setView('avail'); setSoonOn(false)
       flash(t => t.posted)
     })
   }
@@ -178,6 +182,8 @@ export default function App() {
     && (maxPrice === '' || i.price <= Number(maxPrice))
     && (!condition || i.condition === condition)
     && (!activeSize || i.size === activeSize)
+    && (!colours.length || colours.includes(i.color))
+    && (!brands.length || brands.includes((i.brand || '').toLowerCase()))
     && (!goBy || (i.status === 'avail' && urgency(i) <= daysLeft(goBy))))
   // Typos and similar words are handled in search.js; best matches come first.
   const { results: shown, corrected } = search(filtered, q, items)
@@ -186,7 +192,14 @@ export default function App() {
   if (sort === 'cheap') shown.sort((a, b) => a.price - b.price)
   if (sort === 'dear') shown.sort((a, b) => b.price - a.price)
 
-  const clearFilters = () => { setCat(''); setMaxPrice(''); setCondition(''); setSize(''); setGoBy(''); setPanel('') }
+  const clearFilters = () => { setCat(''); setMaxPrice(''); setCondition(''); setSize(''); setGoBy(''); setColours([]); setBrands([]); setPanel('') }
+  // Several colours or brands can be on at once.
+  const toggle = (setList) => (value) => setList(list => list.includes(value) ? list.filter(x => x !== value) : [...list, value])
+  // Offer the brands that are actually listed, plus any still selected.
+  const brandNames = new Map(items.filter(i => i.brand).map(i => [i.brand.toLowerCase(), i.brand]))
+  const brandOptions = [...brandNames].filter(([key]) => brands.includes(key) || base.some(i => (i.brand || '').toLowerCase() === key))
+    .sort((a, b) => a[1].localeCompare(b[1]))
+  const colourOptions = Object.keys(COLOURS).map(id => [id, colourName(id, lang), COLOURS[id][2]])
   // Choosing a date also puts the most urgent items first.
   const pickGoBy = (date) => { setGoBy(date); setSort('soon'); setPanel('') }
   const byLabel = goBy && t.byDate(fmtDate(goBy, t.locale))
@@ -199,6 +212,8 @@ export default function App() {
     ['price', t.priceFilter, maxPrice],
     ['condition', t.condition, condition],
     ...(sizes.length ? [['size', t.size, activeSize]] : []),
+    ['colour', t.colour, colours.length > 0],
+    ['brand', t.brand, brands.length > 0],
     ['sort', t.sortBy, sort !== 'soon'],
   ]
   const activeFilters = [
@@ -207,6 +222,8 @@ export default function App() {
     condition && [t.conditions[condition], () => setCondition('')],
     activeSize && [t.size + ' ' + activeSize, () => setSize('')],
     goBy && [byLabel, () => setGoBy('')],
+    ...colours.map(c => [colourName(c, lang), () => toggle(setColours)(c)]),
+    ...brands.map(b => [brandNames.get(b) || b, () => toggle(setBrands)(b)]),
   ].filter(Boolean)
 
   const dCatOk = dCat.includes('/')
@@ -296,6 +313,16 @@ export default function App() {
               <div style={{ fontWeight: 600, fontSize: 14 }}>{t.conditionOptional}</div>
               <Choices options={CONDITIONS.map(c => [c, t.conditions[c]])} value={dCondition} onPick={c => setDCondition(c === dCondition ? '' : c)} />
             </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{t.colourOptional}</div>
+              <MultiChoices options={colourOptions} values={[dColour]} onToggle={c => setDColour(c === dColour ? '' : c)} />
+            </div>
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontWeight: 600, fontSize: 14, maxWidth: 320 }}>
+              {t.brandOptional}
+              <input type="text" list="brand-list" maxLength={40} value={dBrand} onChange={e => setDBrand(e.target.value)}
+                style={{ height: 48, border: '1px solid #8C887B', borderRadius: 10, padding: '0 12px', fontSize: 16 }} />
+              <datalist id="brand-list">{BRANDS.map(b => <option key={b} value={b} />)}</datalist>
+            </label>
             {sizesFor(dCat).length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{t.sizeOptional}</div>
@@ -371,6 +398,8 @@ export default function App() {
                 {panel === 'price' && <Choices options={priceOptions} value={maxPrice} onPick={v => { setMaxPrice(v); setPanel('') }} />}
                 {panel === 'condition' && <Choices options={conditionOptions} value={condition} onPick={v => { setCondition(v); setPanel('') }} />}
                 {panel === 'size' && <Choices options={[['', t.anySize], ...sizes.map(s => [s, s])]} value={activeSize} onPick={v => { setSize(v); setPanel('') }} />}
+                {panel === 'colour' && <MultiChoices options={colourOptions} values={colours} onToggle={toggle(setColours)} onDone={() => setPanel('')} doneLabel={t.done} />}
+                {panel === 'brand' && <MultiChoices options={brandOptions} values={brands} onToggle={toggle(setBrands)} onDone={() => setPanel('')} doneLabel={t.done} />}
                 {panel === 'sort' && <Choices options={sortOptions} value={sort} onPick={v => { setSort(v); setPanel('') }} />}
               </div>
             )}
@@ -446,8 +475,8 @@ export default function App() {
                           ? (mine ? t.youSoldTo(NAMES[it.buyer]) : it.buyer === me ? t.youBoughtFrom(NAMES[it.seller]) : soldLabel(it.sold_at, t))
                           : (mine ? t.yourListing : t.seller(NAMES[it.seller]))}
                       </div>
-                      {(it.size || it.condition) && (
-                        <div style={{ fontSize: 14, color: '#4A4A48' }}>{[it.size && t.size + ' ' + it.size, t.conditions[it.condition]].filter(Boolean).join(' · ')}</div>
+                      {(it.size || it.condition || it.color || it.brand) && (
+                        <div style={{ fontSize: 14, color: '#4A4A48' }}>{[it.brand, colourName(it.color, lang), it.size && t.size + ' ' + it.size, t.conditions[it.condition]].filter(Boolean).join(' · ')}</div>
                       )}
                       {reason && <div style={{ fontSize: 13, fontWeight: 700 }}>{reason}</div>}
                       {hasDeadline && <div style={deadlineStyle}>{deadlineLabel}</div>}

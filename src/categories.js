@@ -137,6 +137,29 @@ export const searchText = (path) => chain(path).map(n => n[1] + ' ' + n[2]).join
 
 export const CONDITIONS = ['new', 'very_good', 'good', 'used']
 
+// id: [English, French, swatch]
+export const COLOURS = {
+  black: ['Black', 'Noir', '#1D1D1B'],
+  white: ['White', 'Blanc', '#FFFFFF'],
+  grey: ['Grey', 'Gris', '#9A9A96'],
+  brown: ['Brown', 'Marron', '#8A5A34'],
+  beige: ['Beige', 'Beige', '#E3CFA8'],
+  red: ['Red', 'Rouge', '#D32F2F'],
+  orange: ['Orange', 'Orange', '#EE7203'],
+  yellow: ['Yellow', 'Jaune', '#F5C518'],
+  green: ['Green', 'Vert', '#2E8B57'],
+  blue: ['Blue', 'Bleu', '#2563C9'],
+  purple: ['Purple', 'Violet', '#7B4FB0'],
+  pink: ['Pink', 'Rose', '#EC7FA9'],
+  multi: ['Multicolour', 'Multicolore', 'linear-gradient(135deg, #D32F2F, #F5C518, #2563C9)'],
+}
+export const colourName = (id, lang) => COLOURS[id]?.[lang === 'fr' ? 1 : 0] || ''
+
+// Suggestions in the sell form; any other brand can be typed.
+export const BRANDS = ['Apple', 'Bosch', 'Decathlon', 'Dyson', 'H&M', 'HP', 'IKEA', 'JBL', 'Levi\'s', 'Logitech', 'Moulinex', 'Nike', 'Philips', 'Samsung', 'Tefal', 'Uniqlo', 'Zara']
+// "ikea " and "Ikea" are the same brand.
+export const tidyBrand = (text) => BRANDS.find(b => b.toLowerCase() === text.trim().toLowerCase()) || text.trim()
+
 export function sizesFor(path) {
   if (/^(women|men)\/shoes/.test(path)) return ['36', '37', '38', '39', '40', '41', '42', '43', '44', '45']
   if (/^(women|men)\/clothing/.test(path)) return ['XS', 'S', 'M', 'L', 'XL']

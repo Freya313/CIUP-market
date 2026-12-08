@@ -21,6 +21,29 @@ export function Choices({ options, value, onPick }) {
   )
 }
 
+// Chips where several can be on at once. options: [[value, label, swatch]]
+export function MultiChoices({ options, values, onToggle, onDone, doneLabel }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={row}>
+        {options.map(([v, label, swatch]) => {
+          const on = values.includes(v)
+          return (
+            <button key={v} onClick={() => onToggle(v)} aria-pressed={on} style={chipStyle(on)}>
+              {swatch && <span aria-hidden="true" style={{ width: 16, height: 16, borderRadius: 999, background: swatch, border: '1px solid #8C887B' }} />}
+              {label}
+              {on && <span aria-hidden="true">✓</span>}
+            </button>
+          )
+        })}
+      </div>
+      {onDone && (
+        <button onClick={onDone} style={{ alignSelf: 'flex-start', minHeight: 44, padding: '0 22px', border: 'none', borderRadius: 10, background: INK, color: '#fff', fontWeight: 700, fontSize: 15 }}>{doneLabel}</button>
+      )}
+    </div>
+  )
+}
+
 // Shows one level of the category tree at a time. With countFor (browsing) it
 // also offers "All" and item counts; without it (selling) it only picks.
 export function CategoryPicker({ value, onPick, countFor, t, lang }) {
