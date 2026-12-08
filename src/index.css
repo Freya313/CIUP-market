@@ -2,9 +2,9 @@
 body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: #F6F4EE; color: #1B1B1A; }
 button { font-family: inherit; cursor: pointer; }
 input, textarea { font-family: inherit; }
-a { color: #1F4FD8; }
-a:hover { color: #16389C; }
-button:focus-visible, input:focus-visible { outline: 3px solid #1F4FD8; outline-offset: 2px; }
+a { color: #0B6B57; }
+a:hover { color: #08503F; }
+button:focus-visible, input:focus-visible { outline: 3px solid #0B6B57; outline-offset: 2px; }
 .category-row { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 600px) {
   .category-row { flex-wrap: nowrap; overflow-x: auto; padding: 3px 0 8px; }
