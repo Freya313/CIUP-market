@@ -135,6 +135,19 @@ export const isIn = (itemCat, path) => !path || itemCat === path || itemCat.star
 // Both languages, so a search works whichever one is shown.
 export const searchText = (path) => chain(path).map(n => n[1] + ' ' + n[2]).join(' ')
 
+// Picture stand-in for a listing. The most specific matching path wins.
+const ICONS = {
+  women: '👚', men: '👕', 'women/shoes': '👢', 'men/shoes': '👟', 'women/bags': '👜', 'women/accessories': '🧣', 'men/accessories': '🧢', 'women/beauty': '🧴', 'men/grooming': '🧴',
+  home: '🏠', 'home/furniture': '🪑', 'home/furniture/shelves': '🗄️', 'home/appliances': '🔌', 'home/appliances/fridges': '🧊', 'home/appliances/microwaves': '🍲', 'home/appliances/kettles': '🫖', 'home/appliances/coffee': '☕', 'home/appliances/other': '🍚',
+  'home/cookware': '🍳', 'home/tools': '🥄', 'home/tableware': '🍽️', 'home/household': '🧹', 'home/storage': '📦', 'home/textiles': '🛏️', 'home/decor': '💡', 'home/office': '📎',
+  electronics: '🔌', 'electronics/computers': '💻', 'electronics/phones': '📱', 'electronics/audio': '🔊', 'electronics/gaming': '🎮',
+  books: '📚', 'books/media': '🎵', sports: '🏋️', 'sports/cycling': '🚲', hobbies: '🎨',
+}
+export function iconFor(path) {
+  for (let p = path; p; p = parentOf(p)) if (ICONS[p]) return ICONS[p]
+  return '🛍️'
+}
+
 export const CONDITIONS = ['new', 'very_good', 'good', 'used']
 
 // id: [English, French, swatch]

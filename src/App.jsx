@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import { isConfigured, loadMarket, postItem, buyItem, findOrCreateThread, sendMessage } from './db.js'
 import { STRINGS, readLang, saveLang } from './i18n.js'
-import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf } from './categories.js'
+import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf, iconFor } from './categories.js'
 import { search } from './search.js'
 import { HELP } from './help.js'
 import Landing from './Landing.jsx'
@@ -457,7 +457,7 @@ export default function App() {
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+            <div className="listing-grid">
               {shown.map(it => {
                 const sold = it.status === 'sold'
                 const mine = it.seller === me
@@ -465,62 +465,54 @@ export default function App() {
                 const liked = likedIds.includes(it.id)
                 const hasChat = myThreads.some(th => th.itemId === it.id)
                 const reason = view !== 'fav' || mine || it.buyer === me ? '' : contacted(it) ? t.youMessaged : t.youHearted
-                let hasDeadline = !!it.deadline && !sold
-                let deadlineLabel = '', deadlineStyle = {}
-                if (hasDeadline) {
-                  const d = daysLeft(it.deadline)
-                  deadlineLabel = d < 0 ? t.pastDeadline : t.daysLeft(d)
-                  deadlineStyle = { fontSize: 14, fontWeight: 700, padding: '8px 10px', borderRadius: 8, background: d <= 2 ? '#FFE0DC' : '#FFE8C2', color: d <= 2 ? '#8F1B14' : '#6B3A00' }
-                }
+                const d = it.deadline && !sold ? daysLeft(it.deadline) : null
+                const meta = [it.brand, it.size && t.size + ' ' + it.size, t.conditions[it.condition], colourName(it.color, lang)].filter(Boolean).join(' · ')
+                const action = { flex: '1 1 64px', minHeight: 38, padding: '0 6px', borderRadius: 8, fontWeight: 700, fontSize: 13 }
                 return (
-                  <article key={it.id} style={{ background: sold ? '#ECEBE6' : '#fff', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid #E1DED5', color: sold ? '#55544F' : undefined }}>
-                    <div style={{ height: 110, boxSizing: 'border-box', padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: sold ? '#D9D7CF' : '#EFEFEC', color: sold ? '#33332F' : INK }}>
-                      <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', opacity: 0.9 }}>{catName(it.cat, lang)}</span>
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
-                        <span style={statusBadge(sold)}>{sold ? t.sold : t.available}</span>
-                        {!mine && (!sold || liked) && (
-                          <button onClick={() => toggleHeart(it.id)} aria-pressed={liked} aria-label={(liked ? t.removeFavourite : t.addFavourite) + it.title}
-                            style={{ width: 46, height: 46, borderRadius: 999, border: 'none', background: '#fff', fontSize: 24, lineHeight: 1, color: liked ? '#C4271B' : '#6B6A64' }}>
-                            {liked ? '♥' : '♡'}
-                          </button>
-                        )}
-                      </div>
+                  <article key={it.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, color: sold ? '#6B6A64' : undefined }}>
+                    {/* the picture area: an icon until listings have photos */}
+                    <div style={{ position: 'relative', aspectRatio: '3 / 4', borderRadius: 12, background: sold ? '#D9D7CF' : '#EAE8E1', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10, textAlign: 'center', padding: 8 }}>
+                      <span aria-hidden="true" style={{ fontSize: 64, lineHeight: 1, filter: sold ? 'grayscale(1)' : 'none', opacity: sold ? 0.6 : 1 }}>{iconFor(it.cat)}</span>
+                      <span style={{ fontSize: 12, fontWeight: 600, color: '#55544F' }}>{catName(it.cat, lang)}</span>
+                      <span style={{ ...statusBadge(sold), position: 'absolute', top: 8, left: 8, fontSize: 10, padding: '3px 8px' }}>{sold ? t.sold : t.available}</span>
+                      {d !== null && (
+                        <span style={{ position: 'absolute', bottom: 8, left: 8, fontSize: 12, fontWeight: 800, padding: '5px 8px', borderRadius: 8, background: d <= 2 ? '#FFE0DC' : '#FFE8C2', color: d <= 2 ? '#8F1B14' : '#6B3A00' }}>
+                          {d < 0 ? t.pastDeadline : t.daysLeft(d)}
+                        </span>
+                      )}
+                      {!mine && (!sold || liked) && (
+                        <button onClick={() => toggleHeart(it.id)} aria-pressed={liked} aria-label={(liked ? t.removeFavourite : t.addFavourite) + it.title}
+                          style={{ position: 'absolute', bottom: 6, right: 6, width: 40, height: 40, borderRadius: 999, border: 'none', background: '#fff', fontSize: 21, lineHeight: 1, color: liked ? '#C4271B' : '#6B6A64', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
+                          {liked ? '♥' : '♡'}
+                        </button>
+                      )}
                     </div>
-                    <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
-                        <h3 style={{ margin: 0, fontSize: 18, lineHeight: 1.25 }}>{it.title}</h3>
-                        <div style={{ fontWeight: 800, fontSize: 20, whiteSpace: 'nowrap' }}>{t.price(it.price)}</div>
-                      </div>
-                      <div style={{ fontSize: 14, color: '#4A4A48' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12, lineHeight: 1.4, color: '#5C5B56' }}>
+                      <h3 style={{ margin: 0, fontSize: 14, lineHeight: 1.3, color: sold ? '#55544F' : INK }}>{it.title}</h3>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: sold ? '#55544F' : TEAL }}>{t.price(it.price)}</div>
+                      {meta && <div>{meta}</div>}
+                      <div>
                         {sold
                           ? (mine ? t.youSoldTo(NAMES[it.buyer]) : it.buyer === me ? t.youBoughtFrom(NAMES[it.seller]) : soldLabel(it.sold_at, t))
                           : (mine ? t.yourListing : t.seller(NAMES[it.seller]))}
                       </div>
-                      {(it.size || it.condition || it.color || it.brand) && (
-                        <div style={{ fontSize: 14, color: '#4A4A48' }}>{[it.brand, colourName(it.color, lang), it.size && t.size + ' ' + it.size, t.conditions[it.condition]].filter(Boolean).join(' · ')}</div>
+                      {reason && <div style={{ fontWeight: 700 }}>{reason}</div>}
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
+                      {!sold && !mine && (
+                        <>
+                          <button onClick={() => openChat(it)} style={{ ...action, border: '1.5px solid ' + TEAL, background: '#fff', color: TEAL }}>{t.message}</button>
+                          <button
+                            onClick={() => confirming ? buy(it) : setConfirmId(it.id)}
+                            disabled={busy}
+                            style={{ ...action, ...(confirming && { flexBasis: '100%' }), border: 'none', color: confirming ? '#fff' : INK, background: confirming ? TEAL : TURQUOISE }}>
+                            {confirming ? t.confirmBuy(t.price(it.price)) : t.buy}
+                          </button>
+                        </>
                       )}
-                      {reason && <div style={{ fontSize: 13, fontWeight: 700 }}>{reason}</div>}
-                      {hasDeadline && <div style={deadlineStyle}>{deadlineLabel}</div>}
-                      <div style={{ flex: 1 }} />
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {!sold && !mine && (
-                          <>
-                            <button onClick={() => openChat(it)} style={{ flex: '1 1 110px', minHeight: 46, border: '1.5px solid ' + TEAL, borderRadius: 10, background: '#fff', color: TEAL, fontWeight: 700, fontSize: 15 }}>{t.message}</button>
-                            <button
-                              onClick={() => confirming ? buy(it) : setConfirmId(it.id)}
-                              disabled={busy}
-                              style={{ flex: '1 1 110px', minHeight: 46, border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 15, color: confirming ? '#fff' : INK, background: confirming ? TEAL : TURQUOISE }}>
-                              {confirming ? t.confirmBuy(t.price(it.price)) : t.buy}
-                            </button>
-                          </>
-                        )}
-                        {!sold && mine && (
-                          <div style={{ flex: 1, minHeight: 46, display: 'flex', alignItems: 'center', fontSize: 14, fontWeight: 600, color: '#4A4A48' }}>{t.thisIsYours}</div>
-                        )}
-                        {sold && hasChat && (
-                          <button onClick={() => openChat(it)} style={{ flex: 1, minHeight: 46, border: '1.5px solid #6B6A64', borderRadius: 10, background: '#fff', color: '#33332F', fontWeight: 700, fontSize: 15 }}>{t.openChat}</button>
-                        )}
-                      </div>
+                      {sold && hasChat && (
+                        <button onClick={() => openChat(it)} style={{ ...action, border: '1.5px solid #6B6A64', background: '#fff', color: '#33332F' }}>{t.openChat}</button>
+                      )}
                     </div>
                   </article>
                 )

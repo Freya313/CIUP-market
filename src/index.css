@@ -57,3 +57,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #0B6B57; outline-
   .polaroid { max-width: 320px; }
   .landing-reasons { grid-template-columns: 1fr 1fr; }
 }
+
+/* Listings: big picture, small details, two per row on phones */
+.listing-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 12px; }
+@media (min-width: 700px) { .listing-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 28px 16px; } }
