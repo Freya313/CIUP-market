@@ -26,8 +26,8 @@ export async function loadMarket() {
   }
 }
 
-export async function postItem({ title, cat, price, seller, deadline }) {
-  unwrap(await supabase.from('items').insert({ title, cat, price, seller, deadline: deadline || null }))
+export async function postItem({ title, cat, price, seller, deadline, condition, size }) {
+  unwrap(await supabase.from('items').insert({ title, cat, price, seller, deadline: deadline || null, condition: condition || null, size: size || null }))
 }
 
 // Returns false if someone else bought it first.

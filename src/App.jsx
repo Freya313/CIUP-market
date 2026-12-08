@@ -1,13 +1,11 @@
 import { useState, useCallback, useEffect } from 'react'
 import { isConfigured, loadMarket, postItem, buyItem, findOrCreateThread, sendMessage } from './db.js'
 import { STRINGS, readLang, saveLang } from './i18n.js'
+import { CONDITIONS, catName, isIn, searchText, sizesFor, childrenOf } from './categories.js'
+import { CategoryPicker, Choices, TURQUOISE, INK, TEAL } from './filters.jsx'
 
-const TURQUOISE = '#47D7AC'
-const INK = '#1D1D1B'
-const TEAL = '#0B6B57'
 const MINT = '#DDF6EE'
 const TODAY = new Date(new Date().setHours(0, 0, 0, 0))
-const CATS = ['Furniture', 'Home decor', 'Storage & organization', 'Cleaning & household essentials', 'Kitchen', 'Electronics', 'Books', 'Clothing', 'Gym stuff']
 const NAMES = { lea: 'Léa', tomas: 'Tomás', aiko: 'Aiko' }
 
 function daysLeft(iso) {
@@ -25,9 +23,6 @@ const FAVOURITES_KEY = 'ciup-favourites'
 function readHearts() {
   try { return JSON.parse(localStorage.getItem(FAVOURITES_KEY)) || { ids: [] } } catch { return { ids: [] } }
 }
-function chipStyle(on) {
-  return { minHeight: 44, padding: '0 16px', borderRadius: 999, fontWeight: 600, fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 8, border: on ? '1.5px solid ' + TEAL : '1.5px solid #BDB9AD', background: on ? TURQUOISE : '#fff', color: INK, cursor: 'pointer' }
-}
 function statusBadge(sold) {
   return { fontSize: 13, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '5px 10px', borderRadius: 999, background: sold ? '#33332F' : MINT, color: sold ? '#fff' : '#08503F' }
 }
@@ -37,7 +32,7 @@ const me = 'lea'
 
 export default function App() {
   const [tab, setTab]             = useState('market')
-  const [cat, setCat]             = useState('All')
+  const [cat, setCat]             = useState('')
   const [view, setView]           = useState('avail')
   const [q, setQ]                 = useState('')
   const [sellOpen, setSellOpen]   = useState(false)
@@ -55,7 +50,13 @@ export default function App() {
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy]           = useState(false)
   const [soonOn, setSoonOn]       = useState(false)
-  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [panel, setPanel]         = useState('')
+  const [maxPrice, setMaxPrice]   = useState('')
+  const [condition, setCondition] = useState('')
+  const [size, setSize]           = useState('')
+  const [sort, setSort]           = useState('soon')
+  const [dCondition, setDCondition] = useState('')
+  const [dSize, setDSize]         = useState('')
   const [hearts, setHearts]       = useState(readHearts)
   const [lang, setLang]           = useState(readLang)
   const t = STRINGS[lang]
@@ -128,8 +129,8 @@ export default function App() {
   const post = () => {
     if (!ready) return
     run(async () => {
-      await postItem({ title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, deadline: dDeadline })
-      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setCat('All'); setView('avail'); setSoonOn(false)
+      await postItem({ title: dTitle.trim(), cat: dCat, price: Number(dPrice), seller: me, deadline: dDeadline, condition: dCondition, size: sizesFor(dCat).includes(dSize) ? dSize : '' })
+      setSellOpen(false); setDTitle(''); setDPrice(''); setDDeadline(''); setDCat(''); setDCondition(''); setDSize(''); clearFilters(); setView('avail'); setSoonOn(false)
       flash(t => t.posted)
     })
   }
@@ -162,16 +163,40 @@ export default function App() {
     .sort((a, b) => (b.sold_at || '').localeCompare(a.sold_at || '') || b.id - a.id)
     .slice(0, 3)
   const base = view === 'fav' ? favourites : view === 'sold' ? justSold : soonOn ? leavingSoon : available
-  const allCats = ['All', ...CATS].map(name => ({
-    name, on: cat === name,
-    count: name === 'All' ? base.length : base.filter(i => i.cat === name).length,
-  }))
+  // A size only counts while a category that has sizes is chosen.
+  const sizes = sizesFor(cat)
+  const activeSize = sizes.includes(size) ? size : ''
   const qLow = q.trim().toLowerCase()
-  const shown = base
-    .filter(i => (cat === 'All' || i.cat === cat) && (!qLow || (i.title + ' ' + i.cat + ' ' + t.cats[i.cat]).toLowerCase().includes(qLow)))
+  const shown = base.filter(i => isIn(i.cat, cat)
+    && (maxPrice === '' || i.price <= Number(maxPrice))
+    && (!condition || i.condition === condition)
+    && (!activeSize || i.size === activeSize)
+    && (!qLow || (i.title + ' ' + searchText(i.cat)).toLowerCase().includes(qLow)))
+  if (sort === 'newest') shown.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+  if (sort === 'cheap') shown.sort((a, b) => a.price - b.price)
+  if (sort === 'dear') shown.sort((a, b) => b.price - a.price)
 
-  const ready = dTitle.trim() && dPrice.trim() && dCat
-  const postHint = !dTitle.trim() ? t.addName : !dPrice.trim() ? t.addPrice : !dCat ? t.pickCategory : t.readyToPost
+  const clearFilters = () => { setCat(''); setMaxPrice(''); setCondition(''); setSize(''); setPanel('') }
+  const priceOptions = [['', t.anyPrice], ...['10', '20', '50'].map(n => [n, t.upTo(t.price(n))])]
+  const conditionOptions = [['', t.anyCondition], ...CONDITIONS.map(c => [c, t.conditions[c]])]
+  const sortOptions = ['soon', 'newest', 'cheap', 'dear'].map(s => [s, t.sorts[s]])
+  const filterMenus = [
+    ['category', t.category, cat],
+    ['price', t.priceFilter, maxPrice],
+    ['condition', t.condition, condition],
+    ...(sizes.length ? [['size', t.size, activeSize]] : []),
+    ['sort', t.sortBy, sort !== 'soon'],
+  ]
+  const activeFilters = [
+    cat && [catName(cat, lang), () => { setCat(''); setPanel('') }],
+    maxPrice && [t.upTo(t.price(maxPrice)), () => setMaxPrice('')],
+    condition && [t.conditions[condition], () => setCondition('')],
+    activeSize && [t.size + ' ' + activeSize, () => setSize('')],
+  ].filter(Boolean)
+
+  const dCatOk = dCat.includes('/')
+  const ready = dTitle.trim() && dPrice.trim() && dCatOk
+  const postHint = !dTitle.trim() ? t.addName : !dPrice.trim() ? t.addPrice : !dCatOk ? t.pickCategory : t.readyToPost
 
   const at = myThreads.find(th => th.id === activeThread)
 
@@ -249,13 +274,19 @@ export default function App() {
               </label>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>{t.category}</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {CATS.map(name => (
-                  <button key={name} onClick={() => setDCat(name)} aria-pressed={dCat === name} style={chipStyle(dCat === name)}>{t.cats[name]}</button>
-                ))}
-              </div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{t.category}{dCat && ': ' + catName(dCat, lang)}</div>
+              <CategoryPicker value={dCat} onPick={setDCat} t={t} lang={lang} />
             </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>{t.conditionOptional}</div>
+              <Choices options={CONDITIONS.map(c => [c, t.conditions[c]])} value={dCondition} onPick={c => setDCondition(c === dCondition ? '' : c)} />
+            </div>
+            {sizesFor(dCat).length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{t.sizeOptional}</div>
+                <Choices options={sizesFor(dCat).map(s => [s, s])} value={dSize} onPick={s => setDSize(s === dSize ? '' : s)} />
+              </div>
+            )}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
               <button
                 onClick={post}
@@ -279,7 +310,7 @@ export default function App() {
               </label>
               <div role="group" aria-label={t.status} style={{ display: 'flex', flexWrap: 'wrap', background: '#E7E4DA', borderRadius: 12, padding: 4, gap: 4 }}>
                 {[['avail', t.tabAvailable], ['fav', t.tabFavourites], ['sold', t.tabSold]].map(([v, label]) => (
-                  <button key={v} onClick={() => { setView(v); setCat('All'); setSoonOn(false) }} aria-pressed={view === v}
+                  <button key={v} onClick={() => { setView(v); clearFilters(); setSoonOn(false) }} aria-pressed={view === v}
                     style={{ minHeight: 44, padding: '0 12px', border: 'none', borderRadius: 9, fontWeight: 700, fontSize: 15, background: view === v ? (v === 'avail' ? TEAL : '#33332F') : 'transparent', color: view === v ? '#fff' : '#33332F' }}>
                     {label}
                   </button>
@@ -287,49 +318,62 @@ export default function App() {
               </div>
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-              <button onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen} aria-controls="category-filter"
-                style={{ minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid ' + (cat !== 'All' ? TEAL : INK), fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: cat !== 'All' ? TURQUOISE : '#fff', color: INK }}>
-                {cat === 'All' ? t.filter : t.filter + ' · ' + t.cats[cat]}
-                <span aria-hidden="true">{filtersOpen ? '▴' : '▾'}</span>
+            {view === 'avail' && (
+              <button onClick={() => { setSoonOn(on => !on); clearFilters() }} aria-pressed={soonOn}
+                style={{ alignSelf: 'flex-start', minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid #8F1B14', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: soonOn ? '#8F1B14' : '#FFE0DC', color: soonOn ? '#fff' : '#8F1B14' }}>
+                {t.leavingSoon}
+                <span style={{ background: '#fff', color: '#8F1B14', borderRadius: 999, fontSize: 14, padding: '1px 9px' }}>{leavingSoon.length}</span>
+                {soonOn && <span aria-hidden="true">✕</span>}
               </button>
-              {cat !== 'All' && (
-                <button onClick={() => { setCat('All'); setFiltersOpen(false) }} aria-label={t.clearFilter}
-                  style={{ width: 48, minHeight: 48, borderRadius: 12, border: '1.5px solid #BDB9AD', background: '#fff', color: INK, fontSize: 18 }}>✕</button>
-              )}
-              {view === 'avail' && (
-                <button onClick={() => { setSoonOn(on => !on); setCat('All') }} aria-pressed={soonOn}
-                  style={{ minHeight: 48, padding: '0 18px', borderRadius: 12, border: '2px solid #8F1B14', fontWeight: 800, fontSize: 16, display: 'inline-flex', alignItems: 'center', gap: 10, background: soonOn ? '#8F1B14' : '#FFE0DC', color: soonOn ? '#fff' : '#8F1B14' }}>
-                  {t.leavingSoon}
-                  <span style={{ background: '#fff', color: '#8F1B14', borderRadius: 999, fontSize: 14, padding: '1px 9px' }}>{leavingSoon.length}</span>
-                  {soonOn && <span aria-hidden="true">✕</span>}
+            )}
+
+            <div role="group" aria-label={t.filters} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {filterMenus.map(([key, label, active]) => (
+                <button key={key} data-menu={key} onClick={() => setPanel(p => p === key ? '' : key)} aria-expanded={panel === key}
+                  style={{ minHeight: 44, padding: '0 14px', borderRadius: 999, fontWeight: 700, fontSize: 15, border: '1.5px solid ' + (active || panel === key ? TEAL : '#BDB9AD'), background: active ? TURQUOISE : '#fff', color: INK }}>
+                  {label} <span aria-hidden="true">{panel === key ? '▴' : '▾'}</span>
                 </button>
-              )}
+              ))}
             </div>
 
-            {filtersOpen && (
-              <div id="category-filter" role="group" aria-label={t.category} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, background: '#fff', border: '1px solid #E1DED5', borderRadius: 16, padding: 14 }}>
-                {allCats.map(({ name, count, on }) => (
-                  <button key={name} onClick={() => { setCat(name); setFiltersOpen(false) }} aria-pressed={on} style={chipStyle(on)}>
-                    {name === 'All' ? t.all : t.cats[name]}
-                    <span style={{ fontSize: 13, fontWeight: 700, padding: '1px 8px', borderRadius: 999, background: on ? '#fff' : '#E7E4DA', color: INK }}>{count}</span>
+            {panel && (
+              <div id="filter-panel" style={{ background: '#fff', border: '1px solid #E1DED5', borderRadius: 16, padding: 14 }}>
+                {panel === 'category' && (
+                  <CategoryPicker value={cat} t={t} lang={lang}
+                    countFor={path => base.filter(i => isIn(i.cat, path)).length}
+                    onPick={path => { setCat(path); if (path && !childrenOf(path).length) setPanel('') }} />
+                )}
+                {panel === 'price' && <Choices options={priceOptions} value={maxPrice} onPick={v => { setMaxPrice(v); setPanel('') }} />}
+                {panel === 'condition' && <Choices options={conditionOptions} value={condition} onPick={v => { setCondition(v); setPanel('') }} />}
+                {panel === 'size' && <Choices options={[['', t.anySize], ...sizes.map(s => [s, s])]} value={activeSize} onPick={v => { setSize(v); setPanel('') }} />}
+                {panel === 'sort' && <Choices options={sortOptions} value={sort} onPick={v => { setSort(v); setPanel('') }} />}
+              </div>
+            )}
+
+            {activeFilters.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                {activeFilters.map(([label, remove]) => (
+                  <button key={label} onClick={remove} aria-label={t.removeFilter + label}
+                    style={{ minHeight: 40, padding: '0 12px', borderRadius: 999, border: '1px solid #BDB9AD', background: '#E7E4DA', color: INK, fontWeight: 600, fontSize: 14 }}>
+                    {label} ✕
                   </button>
                 ))}
+                <button onClick={clearFilters} style={{ minHeight: 40, border: 'none', background: 'none', color: TEAL, fontWeight: 700, fontSize: 14 }}>{t.clearFilters}</button>
               </div>
             )}
 
             <div style={{ fontSize: 14, color: '#4A4A48' }}>
-              {t.itemCount(shown.length, cat !== 'All' ? t.cats[cat] : '')}{' · '}
+              {t.itemCount(shown.length, cat ? catName(cat, lang) : '')}{' · '}
               {view === 'fav' ? t.aboutFavourites
                 : view === 'sold' ? t.aboutSold
                 : soonOn ? t.aboutSoon
-                : t.aboutAvailable}
+                : sort === 'soon' ? t.aboutAvailable : t.sorts[sort].toLowerCase()}
             </div>
 
             {shown.length === 0 && (
               <div style={{ background: '#fff', border: '1px dashed #BDB9AD', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#4A4A48' }}>
                 <div style={{ fontWeight: 700, fontSize: 18, color: '#1B1B1A' }}>{t.nothing}</div>
-                <div style={{ marginTop: 6 }}>{view === 'fav' ? t.tapHeart : t.tryOther}</div>
+                <div style={{ marginTop: 6 }}>{view === 'fav' && !favourites.length ? t.tapHeart : t.tryOther}</div>
               </div>
             )}
 
@@ -351,7 +395,7 @@ export default function App() {
                 return (
                   <article key={it.id} style={{ background: sold ? '#ECEBE6' : '#fff', borderRadius: 16, overflow: 'hidden', display: 'flex', flexDirection: 'column', border: '1px solid #E1DED5', color: sold ? '#55544F' : undefined }}>
                     <div style={{ height: 110, boxSizing: 'border-box', padding: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: sold ? '#D9D7CF' : '#EFEFEC', color: sold ? '#33332F' : INK }}>
-                      <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', opacity: 0.9 }}>{t.cats[it.cat]}</span>
+                      <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.02em', opacity: 0.9 }}>{catName(it.cat, lang)}</span>
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
                         <span style={statusBadge(sold)}>{sold ? t.sold : t.available}</span>
                         {!mine && (!sold || liked) && (
@@ -372,6 +416,9 @@ export default function App() {
                           ? (mine ? t.youSoldTo(NAMES[it.buyer]) : it.buyer === me ? t.youBoughtFrom(NAMES[it.seller]) : soldLabel(it.sold_at, t))
                           : (mine ? t.yourListing : t.seller(NAMES[it.seller]))}
                       </div>
+                      {(it.size || it.condition) && (
+                        <div style={{ fontSize: 14, color: '#4A4A48' }}>{[it.size && t.size + ' ' + it.size, t.conditions[it.condition]].filter(Boolean).join(' · ')}</div>
+                      )}
                       {reason && <div style={{ fontSize: 13, fontWeight: 700 }}>{reason}</div>}
                       {hasDeadline && <div style={deadlineStyle}>{deadlineLabel}</div>}
                       <div style={{ flex: 1 }} />
