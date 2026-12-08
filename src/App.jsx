@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect } from 'react'
 import { isConfigured, loadMarket, postItem, buyItem, findOrCreateThread, sendMessage } from './db.js'
 import { STRINGS, readLang, saveLang } from './i18n.js'
-import { CONDITIONS, catName, isIn, searchText, sizesFor, childrenOf } from './categories.js'
+import { CONDITIONS, catName, isIn, sizesFor, childrenOf } from './categories.js'
+import { search } from './search.js'
 import { CategoryPicker, Choices, TURQUOISE, INK, TEAL } from './filters.jsx'
 
 const MINT = '#DDF6EE'
@@ -173,13 +174,13 @@ export default function App() {
   // A size only counts while a category that has sizes is chosen.
   const sizes = sizesFor(cat)
   const activeSize = sizes.includes(size) ? size : ''
-  const qLow = q.trim().toLowerCase()
-  const shown = base.filter(i => isIn(i.cat, cat)
+  const filtered = base.filter(i => isIn(i.cat, cat)
     && (maxPrice === '' || i.price <= Number(maxPrice))
     && (!condition || i.condition === condition)
     && (!activeSize || i.size === activeSize)
-    && (!goBy || (i.status === 'avail' && urgency(i) <= daysLeft(goBy)))
-    && (!qLow || (i.title + ' ' + searchText(i.cat)).toLowerCase().includes(qLow)))
+    && (!goBy || (i.status === 'avail' && urgency(i) <= daysLeft(goBy))))
+  // Typos and similar words are handled in search.js; best matches come first.
+  const { results: shown, corrected } = search(filtered, q, items)
   if (sort === 'soon' && goBy) shown.sort((a, b) => urgency(a) - urgency(b))
   if (sort === 'newest') shown.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
   if (sort === 'cheap') shown.sort((a, b) => a.price - b.price)
@@ -391,8 +392,13 @@ export default function App() {
               {view === 'fav' ? t.aboutFavourites
                 : view === 'sold' ? t.aboutSold
                 : soonOn ? t.aboutSoon
+                : sort === 'soon' && q.trim() && !goBy ? t.aboutSearch
                 : sort === 'soon' ? t.aboutAvailable : t.sorts[sort].toLowerCase()}
             </div>
+
+            {corrected && shown.length > 0 && (
+              <div role="status" style={{ fontSize: 15, fontWeight: 700 }}>{t.showingFor(corrected)}</div>
+            )}
 
             {shown.length === 0 && (
               <div style={{ background: '#fff', border: '1px dashed #BDB9AD', borderRadius: 16, padding: '40px 20px', textAlign: 'center', color: '#4A4A48' }}>
