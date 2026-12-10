@@ -1,37 +1,44 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase, isConfigured, unwrap } from './db.js'
+import { STRINGS, readLang, saveLang } from './i18n.js'
+import { HELP } from './help.js'
+import { TURQUOISE, INK, TEAL } from './filters.jsx'
+import Landing from './Landing.jsx'
 import Market from './Market.jsx'
 import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
-function useHouses() {
+const narrow = { width: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }
+const title = { margin: 0, fontSize: 22 }
+
+function useHouses(t) {
   const [houses, setHouses] = useState([])
   const [error, setError] = useState('')
   useEffect(() => {
     supabase.from('houses').select('id, name').order('name').then(unwrap).then(setHouses)
-      .catch(e => setError('Could not load the list of houses: ' + e.message))
+      .catch(e => setError(e.message))
   }, [])
-  return { houses, error }
+  return { houses, error: error && t.housesFailed + error }
 }
 
-function ResidentFields({ values, set }) {
-  const { houses, error } = useHouses()
+function ResidentFields({ values, set, t }) {
+  const { houses, error } = useHouses(t)
   return (
     <>
-      <Field label="Full name" value={values.full_name} onChange={e => set('full_name', e.target.value)} maxLength={100} autoComplete="name" />
-      <label style={field}>Your CIUP house
+      <Field label={t.fullName} value={values.full_name} onChange={e => set('full_name', e.target.value)} maxLength={100} autoComplete="name" />
+      <label style={field}>{t.yourHouse}
         <select style={input} required value={values.house_id} onChange={e => set('house_id', e.target.value)}>
-          <option value="">Choose a house</option>
+          <option value="">{t.chooseHouse}</option>
           {houses.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
         </select>
       </label>
       <Note note={error && { ok: false, text: error }} />
-      <Field label="Last day of your residency" type="date" min={today()} value={values.residency_ends_on} onChange={e => set('residency_ends_on', e.target.value)} />
+      <Field label={t.residencyEnd} type="date" min={today()} value={values.residency_ends_on} onChange={e => set('residency_ends_on', e.target.value)} />
     </>
   )
 }
 
-function SignedOut() {
-  const [mode, setMode] = useState('signin')
+function SignedOut({ start, t }) {
+  const [mode, setMode] = useState(start)
   const [values, setValues] = useState({ email: '', password: '', full_name: '', house_id: '', residency_ends_on: '' })
   const set = (key, value) => setValues(v => ({ ...v, [key]: value }))
   const { busy, note, run } = useAction()
@@ -44,87 +51,86 @@ function SignedOut() {
         unwrap(await supabase.auth.signInWithPassword({ email, password }))
       } else if (mode === 'signup') {
         unwrap(await supabase.auth.signUp({ email, password, options: { data: details, emailRedirectTo: window.location.origin } }))
-        return 'Check your email and click the link to confirm your address.'
+        return t.checkEmail
       } else {
         unwrap(await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin }))
-        return 'If this address has an account, a reset link is on its way.'
+        return t.resetSent
       }
     })
   }
 
-  const title = { signin: 'Sign in', signup: 'Create your account', reset: 'Reset your password' }[mode]
   return (
     <form key={mode} onSubmit={submit} style={card}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>{title}</h1>
-      <Field label="Email" type="email" value={values.email} onChange={e => set('email', e.target.value)} autoComplete="email" />
+      <h1 style={title}>{{ signin: t.signInTitle, signup: t.signUpTitle, reset: t.resetTitle }[mode]}</h1>
+      <Field label={t.email} type="email" value={values.email} onChange={e => set('email', e.target.value)} autoComplete="email" />
       {mode !== 'reset' && (
-        <Field label={mode === 'signup' ? 'Password (at least 8 characters)' : 'Password'} type="password" value={values.password} onChange={e => set('password', e.target.value)}
+        <Field label={mode === 'signup' ? t.passwordNew : t.password} type="password" value={values.password} onChange={e => set('password', e.target.value)}
           minLength={mode === 'signup' ? 8 : undefined} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />
       )}
       {mode === 'signup' && (
         <>
-          <ResidentFields values={values} set={set} />
-          <p style={{ margin: 0, fontSize: 13, color: '#4A4A48' }}>Verified residents see your name and house. Your email stays hidden. Your details are removed 30 days after your verification expires.</p>
+          <ResidentFields values={values} set={set} t={t} />
+          <p style={{ margin: 0, fontSize: 13, color: '#4A4A48' }}>{t.privacyNote}</p>
         </>
       )}
       <Note note={note} />
-      <button type="submit" disabled={busy} style={primary}>{{ signin: 'Sign in', signup: 'Sign up', reset: 'Send reset link' }[mode]}</button>
+      <button type="submit" disabled={busy} style={primary}>{{ signin: t.signIn, signup: t.signUp, reset: t.sendReset }[mode]}</button>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        {mode !== 'signin' && <button type="button" style={secondary} onClick={() => setMode('signin')}>Back to sign in</button>}
-        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('signup')}>Create an account</button>}
-        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('reset')}>Forgot password?</button>}
+        {mode !== 'signin' && <button type="button" style={secondary} onClick={() => setMode('signin')}>{t.backToSignIn}</button>}
+        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('signup')}>{t.createAccount}</button>}
+        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('reset')}>{t.forgot}</button>}
       </div>
     </form>
   )
 }
 
-function NewPassword({ done }) {
+function NewPassword({ done, t }) {
   const [password, setPassword] = useState('')
   const { busy, note, run } = useAction()
   return (
     <form style={card} onSubmit={e => { e.preventDefault(); run(async () => { unwrap(await supabase.auth.updateUser({ password })); done() }) }}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>Choose a new password</h1>
-      <Field label="New password (at least 8 characters)" type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" />
+      <h1 style={title}>{t.choosePassword}</h1>
+      <Field label={t.newPassword} type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" />
       <Note note={note} />
-      <button type="submit" disabled={busy} style={primary}>Save password</button>
+      <button type="submit" disabled={busy} style={primary}>{t.savePassword}</button>
     </form>
   )
 }
 
 // Shown until someone is verified; details can be corrected here.
-function Unverified({ profile, reload }) {
+function Unverified({ profile, reload, t }) {
   const [values, setValues] = useState({
     full_name: profile.full_name, house_id: profile.house_id || '', residency_ends_on: profile.residency_ends_on || '',
   })
   const set = (key, value) => setValues(v => ({ ...v, [key]: value }))
   const { busy, note, run } = useAction()
 
-  const heading = profile.verification_status === 'rejected' ? 'Your verification was declined'
-    : profile.verification_status === 'verified' ? 'Your verification has expired'
-    : 'Waiting for verification'
+  const heading = profile.verification_status === 'rejected' ? t.declined
+    : profile.verification_status === 'verified' ? t.expired
+    : t.waiting
 
   const save = (e) => {
     e.preventDefault()
     run(async () => {
       unwrap(await supabase.from('profiles').update(values).eq('id', profile.id))
       await reload()
-      return 'Saved.'
+      return t.saved
     })
   }
 
   return (
     <form onSubmit={save} style={card}>
-      <h1 style={{ margin: 0, fontSize: 22 }}>{heading}</h1>
-      <p style={{ margin: 0, fontSize: 15 }}>A house representative or trusted resident needs to confirm that you live on campus. Check that your details are correct.</p>
-      <ResidentFields values={values} set={set} />
+      <h1 style={title}>{heading}</h1>
+      <p style={{ margin: 0, fontSize: 15 }}>{t.waitingText}</p>
+      <ResidentFields values={values} set={set} t={t} />
       <Note note={note} />
-      <button type="submit" disabled={busy} style={primary}>Save details</button>
-      <button type="button" style={secondary} onClick={() => run(reload)}>Check my status</button>
+      <button type="submit" disabled={busy} style={primary}>{t.saveDetails}</button>
+      <button type="button" style={secondary} onClick={() => run(reload)}>{t.checkStatus}</button>
     </form>
   )
 }
 
-function PendingList() {
+function PendingList({ t }) {
   const [people, setPeople] = useState(null)
   const { busy, note, run } = useAction()
   const load = useCallback(async () => setPeople(unwrap(await supabase.rpc('pending_residents'))), [])
@@ -133,34 +139,34 @@ function PendingList() {
   const decide = (person, decision) => run(async () => {
     unwrap(await supabase.rpc('verify_resident', { p_resident: person.id, p_decision: decision }))
     await load()
-    return person.full_name + (decision === 'approved' ? ' is now verified.' : ' was declined.')
+    return decision === 'approved' ? t.nowVerified(person.full_name) : t.wasDeclined(person.full_name)
   })
 
   return (
     <section style={card}>
-      <h2 style={{ margin: 0, fontSize: 18 }}>Residents waiting for verification</h2>
-      <p style={{ margin: 0, fontSize: 14, color: '#4A4A48' }}>Approve only people you know live on campus.</p>
+      <h2 style={{ margin: 0, fontSize: 18 }}>{t.pendingTitle}</h2>
+      <p style={{ margin: 0, fontSize: 14, color: '#4A4A48' }}>{t.pendingText}</p>
       <Note note={note} />
-      {people?.length === 0 && <div style={{ fontSize: 15 }}>Nobody is waiting.</div>}
+      {people?.length === 0 && <div style={{ fontSize: 15 }}>{t.nobody}</div>}
       {people?.map(p => (
         <div key={p.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #EEECE4', paddingTop: 12 }}>
           <div>
             <div style={{ fontWeight: 700 }}>{p.full_name}</div>
-            <div style={{ fontSize: 14, color: '#4A4A48' }}>{p.house} · until {fmtDate(p.residency_ends_on)}</div>
+            <div style={{ fontSize: 14, color: '#4A4A48' }}>{p.house} · {t.until(fmtDate(p.residency_ends_on, t.locale))}</div>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button disabled={busy} style={primary} onClick={() => decide(p, 'approved')}>Approve</button>
-            <button disabled={busy} style={secondary} onClick={() => decide(p, 'rejected')}>Decline</button>
+            <button disabled={busy} style={primary} onClick={() => decide(p, 'approved')}>{t.approve}</button>
+            <button disabled={busy} style={secondary} onClick={() => decide(p, 'rejected')}>{t.decline}</button>
           </div>
         </div>
       ))}
-      <button style={secondary} disabled={busy} onClick={() => run(load)}>Refresh list</button>
+      <button style={secondary} disabled={busy} onClick={() => run(load)}>{t.refresh}</button>
     </section>
   )
 }
 
 // Admin only: ban or unban accounts.
-function Members({ myId }) {
+function Members({ myId, t }) {
   const [people, setPeople] = useState([])
   const { busy, note, run } = useAction()
   const load = useCallback(async () => setPeople(unwrap(
@@ -170,7 +176,7 @@ function Members({ myId }) {
 
   const toggle = (p) => {
     const ban = !p.banned_at
-    const reason = ban ? window.prompt('Why are you banning ' + p.full_name + '?') : null
+    const reason = ban ? window.prompt(t.banReason(p.full_name)) : null
     if (ban && reason === null) return
     run(async () => {
       unwrap(await supabase.rpc('set_ban', { p_user: p.id, p_banned: ban, p_reason: reason }))
@@ -180,21 +186,93 @@ function Members({ myId }) {
 
   return (
     <section style={card}>
-      <h2 style={{ margin: 0, fontSize: 18 }}>All accounts</h2>
+      <h2 style={{ margin: 0, fontSize: 18 }}>{t.allAccounts}</h2>
       <Note note={note} />
       {people.map(p => (
         <div key={p.id} style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #EEECE4', paddingTop: 12 }}>
-          <span>{p.full_name}{p.banned_at ? ' (banned)' : ''}</span>
-          {p.role !== 'admin' && <button disabled={busy} style={secondary} onClick={() => toggle(p)}>{p.banned_at ? 'Unban' : 'Ban'}</button>}
+          <span>{p.full_name}{p.banned_at ? t.bannedTag : ''}</span>
+          {p.role !== 'admin' && <button disabled={busy} style={secondary} onClick={() => toggle(p)}>{p.banned_at ? t.unban : t.ban}</button>}
         </div>
       ))}
     </section>
   )
 }
 
-function SignedIn({ userId }) {
-  const [state, setState] = useState(null)
+function HelpPage({ help, onBack }) {
+  return (
+    <section aria-label={help.title} style={{ width: '100%', maxWidth: 720, alignSelf: 'center', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <button onClick={onBack} style={{ alignSelf: 'flex-start', minHeight: 44, padding: 0, border: 'none', background: 'none', color: TEAL, fontWeight: 700, fontSize: 15 }}>{help.back}</button>
+      <h1 style={{ margin: '0 0 6px', fontSize: 26 }}>{help.title}</h1>
+      {help.questions.map(([question, answer], i) => (
+        <details key={question} open={i < 2} style={{ background: '#fff', border: '1px solid #E1DED5', borderRadius: 12, padding: '0 16px' }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 16, padding: '14px 0' }}>{question}</summary>
+          <p style={{ margin: '0 0 14px', fontSize: 15, lineHeight: 1.55, color: '#33332F' }}>{answer}</p>
+        </details>
+      ))}
+    </section>
+  )
+}
+
+const page = { flex: 1, width: '100%', maxWidth: 1180, margin: '0 auto', boxSizing: 'border-box', padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }
+
+// Header and pages for a verified resident.
+function Shell({ profile, lang, t }) {
   const [tab, setTab] = useState('market')
+  const [editing, setEditing] = useState(null) // sell form: null closed, 'new', or a listing
+  const help = HELP[lang]
+  const isAdmin = profile.role === 'admin'
+  const go = (next) => { setTab(next); setEditing(null); window.scrollTo(0, 0) }
+  const sell = () => { setTab('market'); setEditing(e => e === 'new' ? null : 'new') }
+
+  return (
+    <>
+      {tab === 'home' && <Landing lang={lang} onBrowse={() => go('market')} onSell={() => { go('market'); setEditing('new') }} />}
+      {tab !== 'home' && (
+        <header style={{ background: TURQUOISE, padding: '12px 20px', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+          <button onClick={() => go('home')} style={{ border: 'none', background: '#fff', borderRadius: 14, padding: '4px 10px' }}>
+            <img src="/logo.svg" alt="Csifacile" width="141" height="72" style={{ display: 'block' }} />
+          </button>
+          <nav style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-label={t.sections}>
+            {[['market', t.market], ['account', t.myAccount]].map(([key, label]) => (
+              <button key={key} onClick={() => go(key)} aria-pressed={tab === key}
+                style={{ minHeight: 44, padding: '0 18px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 15, background: tab === key ? '#fff' : 'transparent', color: INK }}>
+                {label}
+              </button>
+            ))}
+            <button onClick={() => go('help')} aria-pressed={tab === 'help'} aria-label={help.button} title={help.button}
+              style={{ width: 44, height: 44, borderRadius: 999, border: '2px solid ' + INK, fontWeight: 800, fontSize: 20, background: tab === 'help' ? INK : 'transparent', color: tab === 'help' ? '#fff' : INK }}>
+              ?
+            </button>
+          </nav>
+          <button onClick={sell} style={{ ...primary, background: INK, color: '#fff' }}>{t.sell}</button>
+        </header>
+      )}
+      {tab !== 'home' && (
+        <main style={page}>
+          {/* stays mounted so that filters survive a visit to another page */}
+          <div hidden={tab !== 'market'}>
+            <Market userId={profile.id} isAdmin={isAdmin} editing={editing} setEditing={setEditing} lang={lang} t={t} />
+          </div>
+          {tab === 'help' && <HelpPage help={help} onBack={() => go('market')} />}
+          {tab === 'account' && (
+            <div style={narrow}>
+              <section style={card}>
+                <h1 style={title}>{t.welcome(profile.full_name)}</h1>
+                <div style={{ alignSelf: 'flex-start', background: '#DDF6EE', color: '#08503F', fontWeight: 800, fontSize: 13, padding: '5px 10px', borderRadius: 999 }}>{t.verifiedBadge}</div>
+                {!isAdmin && <p style={{ margin: 0 }}>{t.validUntil(fmtDate(profile.verified_until, t.locale))}</p>}
+              </section>
+              {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList t={t} />}
+              {isAdmin && <Members myId={profile.id} t={t} />}
+            </div>
+          )}
+        </main>
+      )}
+    </>
+  )
+}
+
+function SignedIn({ userId, lang, t }) {
+  const [state, setState] = useState(null)
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
@@ -206,65 +284,75 @@ function SignedIn({ userId }) {
   }, [userId])
   useEffect(() => { load().catch(e => setError(e.message)) }, [load])
 
-  if (error) return <Note note={{ ok: false, text: 'Could not load your account: ' + error }} />
-  if (!state) return <div role="status">Loading…</div>
+  if (error) return <main style={page}><Note note={{ ok: false, text: t.accountFailed + error }} /></main>
+  if (!state) return <main style={page}><div role="status">{t.loading}</div></main>
 
   const { profile, verified } = state
   if (profile.banned_at) {
-    return <section style={card}><h1 style={{ margin: 0, fontSize: 22 }}>Your account is blocked</h1><p style={{ margin: 0 }}>Contact the CIUP market admin if you think this is a mistake.</p></section>
+    return <main style={page}><section style={{ ...card, ...narrow }}><h1 style={title}>{t.blocked}</h1><p style={{ margin: 0 }}>{t.blockedText}</p></section></main>
   }
-  if (!verified) return <Unverified profile={profile} reload={load} />
-
-  const isAdmin = profile.role === 'admin'
-  return (
-    <>
-      <nav aria-label="Sections" style={{ display: 'flex', gap: 8 }}>
-        {[['market', 'Market'], ['account', 'My account']].map(([key, label]) => (
-          <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} style={tab === key ? primary : secondary}>{label}</button>
-        ))}
-      </nav>
-      {tab === 'market' ? <Market userId={profile.id} isAdmin={isAdmin} /> : (
-        <div style={{ width: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section style={card}>
-            <h1 style={{ margin: 0, fontSize: 22 }}>Welcome, {profile.full_name}</h1>
-            <div style={{ alignSelf: 'flex-start', background: '#CFF0D9', color: '#0B4F2A', fontWeight: 800, fontSize: 13, padding: '5px 10px', borderRadius: 999 }}>✓ Verified CIUP resident</div>
-            {!isAdmin && <p style={{ margin: 0 }}>Your verification is valid until {fmtDate(profile.verified_until)}.</p>}
-          </section>
-          {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList />}
-          {isAdmin && <Members myId={profile.id} />}
-        </div>
-      )}
-    </>
-  )
+  if (!verified) return <main style={page}><div style={narrow}><Unverified profile={profile} reload={load} t={t} /></div></main>
+  return <Shell profile={profile} lang={lang} t={t} />
 }
 
 export default function Account() {
   const [session, setSession] = useState(undefined)
   const [recovering, setRecovering] = useState(false)
+  const [auth, setAuth] = useState(null) // signed out: null shows the welcome page
+  const [lang, setLang] = useState(readLang)
+  const t = STRINGS[lang]
+
+  useEffect(() => { document.documentElement.lang = lang }, [lang])
+  const chooseLang = (next) => { setLang(next); saveLang(next) }
+  const openAuth = (mode) => { setAuth(mode); window.scrollTo(0, 0) }
 
   useEffect(() => {
     if (!isConfigured) return
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+      if (event === 'SIGNED_OUT') setAuth(null)
       setSession(next)
     })
     return () => data.subscription.unsubscribe()
   }, [])
 
+  const barButton = { minWidth: 48, minHeight: 40, borderRadius: 8, fontWeight: 800, fontSize: 14 }
+
   let content
-  if (!isConfigured) content = <Note note={{ ok: false, text: 'Supabase is not configured.' }} />
-  else if (session === undefined) content = <div role="status">Loading…</div>
-  else if (!session) content = <SignedOut />
-  else if (recovering) content = <NewPassword done={() => setRecovering(false)} />
-  else content = <SignedIn key={session.user.id} userId={session.user.id} />
+  if (!isConfigured) content = <main style={page}><Note note={{ ok: false, text: t.notConfigured }} /></main>
+  else if (session === undefined) content = <main style={page}><div role="status">{t.loading}</div></main>
+  else if (!session && !auth) content = <Landing lang={lang} onBrowse={() => openAuth('signin')} onSell={() => openAuth('signup')} />
+  else if (!session) content = (
+    <main style={page}>
+      <div style={narrow}>
+        <button onClick={() => setAuth(null)} style={{ alignSelf: 'flex-start', minHeight: 44, padding: 0, border: 'none', background: 'none', color: TEAL, fontWeight: 700, fontSize: 15 }}>{t.back}</button>
+        <img src="/logo.svg" alt="Csifacile" width="188" height="96" style={{ alignSelf: 'center' }} />
+        <SignedOut key={auth} start={auth} t={t} />
+      </div>
+    </main>
+  )
+  else if (recovering) content = <main style={page}><div style={narrow}><NewPassword done={() => setRecovering(false)} t={t} /></div></main>
+  else content = <SignedIn key={session.user.id} userId={session.user.id} lang={lang} t={t} />
 
   return (
-    <div style={{ minHeight: '100vh' }}>
-      <header style={{ background: '#fff', borderBottom: '1px solid #E1DED5', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ fontWeight: 800, fontSize: 20 }}>CIUP market</div>
-        {session && <button style={secondary} onClick={() => supabase.auth.signOut()}>Sign out</button>}
-      </header>
-      <main style={{ maxWidth: session ? 1180 : 480, margin: '0 auto', padding: 20, display: 'flex', flexDirection: 'column', gap: 16 }}>{content}</main>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#F6F4EE' }}>
+      <div style={{ background: INK, color: '#fff', padding: '4px 20px', display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13 }}>
+        <span>{t.testBanner}</span>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div role="group" aria-label={t.language} style={{ display: 'flex', gap: 4 }}>
+            {[['en', 'EN', 'English'], ['fr', 'FR', 'Français']].map(([code, short, full]) => (
+              <button key={code} onClick={() => chooseLang(code)} aria-pressed={lang === code} aria-label={full} lang={code}
+                style={{ ...barButton, border: '1.5px solid ' + (lang === code ? TURQUOISE : '#6B6A64'), background: lang === code ? TURQUOISE : 'transparent', color: lang === code ? INK : '#fff' }}>
+                {short}
+              </button>
+            ))}
+          </div>
+          {session && <button onClick={() => supabase.auth.signOut()} style={{ ...barButton, padding: '0 12px', border: '1.5px solid #fff', background: 'transparent', color: '#fff' }}>{t.signOut}</button>}
+          {session === null && <button onClick={() => openAuth('signin')} style={{ ...barButton, padding: '0 14px', border: 'none', background: '#fff', color: INK }}>{t.logInSignUp}</button>}
+        </div>
+      </div>
+      {content}
+      <footer style={{ padding: '16px 20px', textAlign: 'center', fontSize: 13, color: '#4A4A48' }}>{t.footer}</footer>
     </div>
   )
 }
