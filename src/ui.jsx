@@ -18,6 +18,9 @@ export const daysUntil = (iso) => Math.round((new Date(iso + 'T00:00:00') - new 
 export const fmtDate = (iso, locale, options = { day: 'numeric', month: 'long', year: 'numeric' }) =>
   new Date(iso + 'T00:00:00').toLocaleDateString(locale, options)
 
+// Prices are stored in cents.
+export const money = (cents, t) => t.price((cents / 100).toLocaleString(t.locale, { minimumFractionDigits: cents % 100 ? 2 : 0 }))
+
 // Runs a form action and keeps track of the message to show.
 export function useAction() {
   const [busy, setBusy] = useState(false)

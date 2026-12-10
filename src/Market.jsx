@@ -3,10 +3,9 @@ import { loadListings, createListing, updateListing, deleteListing, setHeart } f
 import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf, iconFor } from './categories.js'
 import { search } from './search.js'
 import { CategoryPicker, Choices, MultiChoices, TURQUOISE, INK, TEAL } from './filters.jsx'
-import { input, field, secondary, today, isoIn, daysUntil, fmtDate, useAction, Note } from './ui.jsx'
+import { input, field, secondary, today, isoIn, daysUntil, fmtDate, money, useAction, Note } from './ui.jsx'
 
 const MINT = '#DDF6EE'
-const money = (cents, t) => t.price((cents / 100).toLocaleString(t.locale, { minimumFractionDigits: cents % 100 ? 2 : 0 }))
 const shortDate = (iso, t) => fmtDate(iso, t.locale, { weekday: 'short', day: 'numeric', month: 'short' })
 const soldLabel = (iso, t) => iso ? t.soldAgo(-daysUntil(new Date(iso).toLocaleDateString('en-CA'))) : t.gone
 const badge = (background, color) => ({ position: 'absolute', top: 8, left: 8, fontSize: 10, fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '3px 8px', borderRadius: 999, background, color })
@@ -126,7 +125,7 @@ function ListingForm({ listing, userId, onDone, onCancel, lang, t }) {
   )
 }
 
-function ListingCard({ item, userId, isAdmin, busy, act, onEdit, showReason, lang, t }) {
+function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, chat, showReason, lang, t }) {
   const mine = item.seller_id === userId
   const liked = item.likers.includes(userId)
   const sold = item.status === 'sold'
@@ -169,22 +168,25 @@ function ListingCard({ item, userId, isAdmin, busy, act, onEdit, showReason, lan
         </div>
         {sold && <div>{soldLabel(item.sold_at, t)}</div>}
         {mine && item.likers.length > 0 && <div style={{ fontWeight: 700 }}>♥ {item.likers.length}{item.likerNames.length > 0 && ': ' + item.likerNames.join(', ')}</div>}
-        {showReason && !mine && liked && <div style={{ fontWeight: 700 }}>{t.youHearted}</div>}
+        {showReason && !mine && (chat?.i_wrote || liked) && <div style={{ fontWeight: 700 }}>{chat?.i_wrote ? t.youMessaged : t.youHearted}</div>}
       </div>
-      {(mine || isAdmin) && (
+      {(mine || isAdmin || item.status === 'active' || chat) && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
+          {!mine && (item.status === 'active' || chat) && (
+            <button disabled={busy} style={{ ...action, border: '1.5px solid ' + TEAL, color: TEAL }} onClick={() => act(() => onMessage(item))}>{chat ? t.openChat : t.message}</button>
+          )}
           {mine && <button disabled={busy} style={action} onClick={() => onEdit(item)}>{t.edit}</button>}
           {mine && item.status === 'active' && <button disabled={busy} style={{ ...action, border: 'none', background: TURQUOISE }} onClick={change('sold', t.markedSold)}>{t.markSold}</button>}
           {mine && item.status === 'active' && <button disabled={busy} style={action} onClick={change('withdrawn', t.nowHidden)}>{t.hide}</button>}
           {mine && item.status !== 'active' && <button disabled={busy} style={action} onClick={change('active', t.listedAgain)}>{t.listAgain}</button>}
-          <button disabled={busy} style={{ ...action, color: '#8F1B14' }} onClick={remove}>{t.remove}</button>
+          {(mine || isAdmin) && <button disabled={busy} style={{ ...action, color: '#8F1B14' }} onClick={remove}>{t.remove}</button>}
         </div>
       )}
     </article>
   )
 }
 
-export default function Market({ userId, isAdmin, editing, setEditing, lang, t }) {
+export default function Market({ userId, isAdmin, editing, setEditing, chats, onMessage, lang, t }) {
   const [items, setItems] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [view, setView] = useState('avail')
@@ -225,8 +227,10 @@ export default function Market({ userId, isAdmin, editing, setEditing, lang, t }
   const urgency = (it) => it.sell_by && daysUntil(it.sell_by) >= 0 ? daysUntil(it.sell_by) : 9999
   const available = items.filter(i => i.status === 'active').sort((a, b) => urgency(a) - urgency(b))
   const leavingSoon = available.filter(i => urgency(i) <= 2)
-  // Sold items show only to the seller and to people who hearted them (the database enforces this too).
-  const favourites = items.filter(i => i.likers.includes(userId) || (i.seller_id === userId && i.status === 'sold'))
+  // This person's own chats as a buyer, by listing.
+  const myChats = new Map(chats.filter(c => !c.selling).map(c => [c.listing_id, c]))
+  // Sold items show only to the seller and to people who hearted or wrote about them (the database enforces this too).
+  const favourites = items.filter(i => i.likers.includes(userId) || myChats.get(i.id)?.i_wrote || (i.seller_id === userId && i.status === 'sold'))
     .sort((a, b) => (a.status === 'sold') - (b.status === 'sold'))
   const mine = items.filter(i => i.seller_id === userId)
   const base = view === 'fav' ? favourites : view === 'mine' ? mine : soonOn ? leavingSoon : available
@@ -379,7 +383,7 @@ export default function Market({ userId, isAdmin, editing, setEditing, lang, t }
 
       <div className="listing-grid">
         {shown.map(item => (
-          <ListingCard key={item.id} item={item} userId={userId} isAdmin={isAdmin} busy={busy} act={act} showReason={view === 'fav'} lang={lang} t={t}
+          <ListingCard key={item.id} item={item} userId={userId} isAdmin={isAdmin} busy={busy} act={act} showReason={view === 'fav'} lang={lang} t={t} onMessage={onMessage} chat={myChats.get(item.id)}
             onEdit={(l) => { setEditing(l); window.scrollTo({ top: 0 }) }} />
         ))}
       </div>

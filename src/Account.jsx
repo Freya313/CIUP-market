@@ -5,6 +5,8 @@ import { HELP } from './help.js'
 import { TURQUOISE, INK, TEAL } from './filters.jsx'
 import Landing from './Landing.jsx'
 import Market from './Market.jsx'
+import Chat from './Chat.jsx'
+import { loadChats, openChat } from './chats.js'
 import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
 const narrow = { width: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }
@@ -221,6 +223,32 @@ function Shell({ profile, lang, t }) {
   const [editing, setEditing] = useState(null) // sell form: null closed, 'new', or a listing
   const help = HELP[lang]
   const isAdmin = profile.role === 'admin'
+  const [chats, setChats] = useState([])
+  const [chatsError, setChatsError] = useState('')
+  const [chatId, setChatId] = useState(null)
+
+  const refreshChats = useCallback(async () => {
+    try {
+      setChats(await loadChats())
+      setChatsError('')
+    } catch (e) {
+      setChatsError(e.message)
+    }
+  }, [])
+  // Poll so that new messages show up without a reload.
+  useEffect(() => {
+    refreshChats()
+    const timer = setInterval(refreshChats, 8000)
+    return () => clearInterval(timer)
+  }, [refreshChats])
+  const unread = chats.reduce((sum, c) => sum + c.unread, 0)
+
+  const message = async (item) => {
+    const id = await openChat(item.id, profile.id)
+    await refreshChats()
+    setChatId(id)
+    go('messages')
+  }
   const go = (next) => { setTab(next); setEditing(null); window.scrollTo(0, 0) }
   const sell = () => { setTab('market'); setEditing(e => e === 'new' ? null : 'new') }
 
@@ -233,10 +261,11 @@ function Shell({ profile, lang, t }) {
             <img src="/logo.svg" alt="Csifacile" width="141" height="72" style={{ display: 'block' }} />
           </button>
           <nav style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-label={t.sections}>
-            {[['market', t.market], ['account', t.myAccount]].map(([key, label]) => (
+            {[['market', t.market], ['messages', t.messages], ['account', t.myAccount]].map(([key, label]) => (
               <button key={key} onClick={() => go(key)} aria-pressed={tab === key}
-                style={{ minHeight: 44, padding: '0 18px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 15, background: tab === key ? '#fff' : 'transparent', color: INK }}>
+                style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 15, background: tab === key ? '#fff' : 'transparent', color: INK }}>
                 {label}
+                {key === 'messages' && unread > 0 && <span style={{ marginLeft: 8, background: '#C4271B', color: '#fff', borderRadius: 999, fontSize: 13, padding: '1px 8px' }}>{unread}</span>}
               </button>
             ))}
             <button onClick={() => go('help')} aria-pressed={tab === 'help'} aria-label={help.button} title={help.button}
@@ -251,8 +280,9 @@ function Shell({ profile, lang, t }) {
         <main style={page}>
           {/* stays mounted so that filters survive a visit to another page */}
           <div hidden={tab !== 'market'}>
-            <Market userId={profile.id} isAdmin={isAdmin} editing={editing} setEditing={setEditing} lang={lang} t={t} />
+            <Market userId={profile.id} isAdmin={isAdmin} editing={editing} setEditing={setEditing} chats={chats} onMessage={message} lang={lang} t={t} />
           </div>
+          {tab === 'messages' && <Chat chats={chats} error={chatsError} userId={profile.id} activeId={chatId} onPick={setChatId} onChanged={refreshChats} t={t} />}
           {tab === 'help' && <HelpPage help={help} onBack={() => go('market')} />}
           {tab === 'account' && (
             <div style={narrow}>
