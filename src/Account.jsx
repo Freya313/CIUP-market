@@ -12,9 +12,9 @@ import { openReports } from './safety.js'
 import { loadChats, openChat } from './chats.js'
 import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
-// While email sending is not set up, the admin creates accounts in Supabase and
-// public sign-up is switched off there. Set to false once emails work.
-const INVITE_ONLY = true
+// Anyone can sign up; the admin's approval is what lets them in. Email sending is not set
+// up, so "Confirm email" is off in Supabase and password reset is hidden until it works.
+const EMAIL_WORKS = false
 
 const narrow = { width: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }
 const title = { margin: 0, fontSize: 22 }
@@ -59,8 +59,9 @@ function SignedOut({ start, onPrivacy, t }) {
       if (mode === 'signin') {
         unwrap(await supabase.auth.signInWithPassword({ email, password }))
       } else if (mode === 'signup') {
-        unwrap(await supabase.auth.signUp({ email, password, options: { data: details, emailRedirectTo: window.location.origin } }))
-        return t.checkEmail
+        const { session } = unwrap(await supabase.auth.signUp({ email, password, options: { data: details, emailRedirectTo: window.location.origin } }))
+        // With email confirmation on, there is no session until the link is clicked.
+        if (!session) return t.checkEmail
       } else {
         unwrap(await supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin }))
         return t.resetSent
@@ -88,9 +89,9 @@ function SignedOut({ start, onPrivacy, t }) {
       <button type="submit" disabled={busy} style={primary}>{{ signin: t.signIn, signup: t.signUp, reset: t.sendReset }[mode]}</button>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {mode !== 'signin' && <button type="button" style={secondary} onClick={() => setMode('signin')}>{t.backToSignIn}</button>}
-        {!INVITE_ONLY && mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('signup')}>{t.createAccount}</button>}
-        {!INVITE_ONLY && mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('reset')}>{t.forgot}</button>}
-        {INVITE_ONLY && <p style={{ margin: 0, fontSize: 14, color: '#4A4A48', overflowWrap: 'anywhere' }}>{t.inviteOnly}</p>}
+        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('signup')}>{t.createAccount}</button>}
+        {EMAIL_WORKS && mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('reset')}>{t.forgot}</button>}
+        {!EMAIL_WORKS && mode === 'signin' && <p style={{ margin: 0, fontSize: 14, color: '#4A4A48', overflowWrap: 'anywhere' }}>{t.forgotHelp}</p>}
       </div>
     </form>
   )
@@ -164,7 +165,7 @@ function Unverified({ profile, reload, t }) {
   )
 }
 
-function PendingList({ t }) {
+function PendingList({ onChanged, t }) {
   const [people, setPeople] = useState(null)
   const { busy, note, run } = useAction()
   const load = useCallback(async () => setPeople(unwrap(await supabase.rpc('pending_residents'))), [])
@@ -173,6 +174,7 @@ function PendingList({ t }) {
   const decide = (person, decision) => run(async () => {
     unwrap(await supabase.rpc('verify_resident', { p_resident: person.id, p_decision: decision }))
     await load()
+    await onChanged()
     return decision === 'approved' ? t.nowVerified(person.full_name) : t.wasDeclined(person.full_name)
   })
 
@@ -279,9 +281,13 @@ function Shell({ profile, lang, t }) {
   const [sentNote, setSentNote] = useState(false)
   const [stamp, setStamp] = useState(0) // changes when the listings must be loaded again
   const [reports, setReports] = useState([])
+  const [waiting, setWaiting] = useState(0) // people to approve
   const refreshReports = useCallback(async () => {
     if (!isAdmin) return
-    try { setReports(await openReports()) } catch { /* shown as an empty list */ }
+    try {
+      setReports(await openReports())
+      setWaiting(unwrap(await supabase.rpc('pending_residents')).length)
+    } catch { /* tried again shortly */ }
   }, [isAdmin])
   useEffect(() => {
     refreshReports()
@@ -318,7 +324,7 @@ function Shell({ profile, lang, t }) {
               <button key={key} onClick={() => go(key)} aria-pressed={tab === key}
                 style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 15, background: tab === key ? '#fff' : 'transparent', color: INK }}>
                 {label}
-                {[['messages', unread], ['account', reports.length]].map(([k, n]) => k === key && n > 0 &&
+                {[['messages', unread], ['account', reports.length + waiting]].map(([k, n]) => k === key && n > 0 &&
                   <span key={k} style={{ marginLeft: 6, background: '#C4271B', color: '#fff', borderRadius: 999, fontSize: 13, padding: '1px 7px' }}>{n}</span>)}
               </button>
             ))}
@@ -348,7 +354,7 @@ function Shell({ profile, lang, t }) {
                 {!isAdmin && <p style={{ margin: 0 }}>{t.validUntil(fmtDate(profile.verified_until, t.locale))}</p>}
               </section>
               {isAdmin && <Reports reports={reports} onChanged={changed} t={t} />}
-              {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList t={t} />}
+              {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList onChanged={refreshReports} t={t} />}
               <BlockedList onChanged={changed} t={t} />
               <ChangePassword t={t} />
               {isAdmin && <Members myId={profile.id} t={t} />}
@@ -395,7 +401,7 @@ export default function Account() {
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   const chooseLang = (next) => { setLang(next); saveLang(next) }
-  const openAuth = (mode) => { setAuth(INVITE_ONLY ? 'signin' : mode); window.scrollTo(0, 0) }
+  const openAuth = (mode) => { setAuth(mode); window.scrollTo(0, 0) }
 
   useEffect(() => {
     if (!isConfigured) return
@@ -439,7 +445,7 @@ export default function Account() {
             ))}
           </div>
           {session && <button onClick={() => supabase.auth.signOut()} style={{ ...barButton, padding: '0 12px', border: '1.5px solid #fff', background: 'transparent', color: '#fff' }}>{t.signOut}</button>}
-          {session === null && <button onClick={() => openAuth('signin')} style={{ ...barButton, padding: '0 14px', border: 'none', background: '#fff', color: INK }}>{INVITE_ONLY ? t.signIn : t.logInSignUp}</button>}
+          {session === null && <button onClick={() => openAuth('signin')} style={{ ...barButton, padding: '0 14px', border: 'none', background: '#fff', color: INK }}>{t.logInSignUp}</button>}
         </div>
       </div>
       {content}

@@ -217,7 +217,7 @@ const fr = {
 Object.assign(en, {
   testBanner: 'Test version with log-in',
   privacyLink: 'Privacy notice',
-  inviteOnly: 'Accounts are by invitation for now. To join, or if you forgot your password, write to freya.kreuser@gmail.com.',
+  forgotHelp: 'Forgot your password? Write to freya.kreuser@gmail.com.',
   changePassword: 'Change password',
   passwordChanged: 'Your password is changed.',
   footer: 'For CIUP Paris residents · Test version',
@@ -337,7 +337,7 @@ Object.assign(en, {
 Object.assign(fr, {
   testBanner: 'Version test avec connexion',
   privacyLink: 'Confidentialité',
-  inviteOnly: 'Pour l’instant, les comptes sont créés sur invitation. Pour vous inscrire, ou en cas de mot de passe oublié, écrivez à freya.kreuser@gmail.com.',
+  forgotHelp: 'Mot de passe oublié ? Écrivez à freya.kreuser@gmail.com.',
   changePassword: 'Changer le mot de passe',
   passwordChanged: 'Votre mot de passe est modifié.',
   footer: 'Pour les résidents de la CIUP · Version test',
