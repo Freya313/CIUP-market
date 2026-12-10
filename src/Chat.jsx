@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { loadMessages, sendMessage, respondOffer, markRead } from './chats.js'
 import { updateListing } from './listings.js'
+import { blockChat } from './safety.js'
 import { TURQUOISE, INK, TEAL } from './filters.jsx'
 import { input, primary, secondary, money, useAction, Note } from './ui.jsx'
 
@@ -14,7 +15,7 @@ function statusPill(status, t) {
   </span>
 }
 
-function Thread({ chat, userId, onChanged, t }) {
+function Thread({ chat, userId, onChanged, onReport, t }) {
   const [messages, setMessages] = useState(null)
   const [draft, setDraft] = useState('')
   const [offering, setOffering] = useState(false)
@@ -63,6 +64,11 @@ function Thread({ chat, userId, onChanged, t }) {
     })
   }
 
+  const block = () => {
+    if (window.confirm(t.confirmBlock(chat.other_name))) act(() => blockChat(chat.id))
+  }
+  const quiet = { minHeight: 40, border: 'none', background: 'none', padding: '0 4px', fontSize: 13, color: '#6B6A64', textDecoration: 'underline' }
+
   const agreed = messages?.filter(m => m.offer_status === 'accepted').at(-1)
 
   return (
@@ -72,7 +78,9 @@ function Thread({ chat, userId, onChanged, t }) {
           <div style={{ fontWeight: 700, fontSize: 17 }}>{chat.title}</div>
           <div style={{ fontSize: 13, color: '#4A4A48' }}>{t.chatWith(chat.other_name)}{chat.other_house && ' · ' + chat.other_house} · {money(chat.price_cents, t)}</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button style={quiet} onClick={() => onReport({ conversation: chat.id, title: chat.other_name })}>⚑ {t.report}</button>
+          {!chat.i_blocked && <button disabled={busy} style={quiet} onClick={block}>{t.block}</button>}
           {statusPill(chat.listing_status, t)}
           {chat.selling && active && <button disabled={busy} style={secondary} onClick={() => act(() => updateListing(chat.listing_id, { status: 'sold' }))}>{t.markSold}</button>}
         </div>
@@ -91,7 +99,7 @@ function Thread({ chat, userId, onChanged, t }) {
         {messages?.map(m => {
           const mine = m.sender_id === userId
           return (
-            <div key={m.id} style={{ display: 'flex', justifyContent: mine ? 'flex-end' : 'flex-start' }}>
+            <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: mine ? 'flex-end' : 'flex-start' }}>
               <div style={{ maxWidth: '82%', padding: '10px 14px', borderRadius: 14, fontSize: 15, lineHeight: 1.4, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap', background: mine ? TURQUOISE : '#fff', color: INK, border: mine ? 'none' : '1px solid #E1DED5' }}>
                 {m.offer_cents !== null && (
                   <div style={{ opacity: m.offer_status === 'replaced' ? 0.6 : 1 }}>
@@ -107,13 +115,17 @@ function Thread({ chat, userId, onChanged, t }) {
                 )}
                 {m.body}
               </div>
+              {!mine && (
+                <button onClick={() => onReport({ message: m.id, title: m.body || t.offerOf(money(m.offer_cents, t)) })} aria-label={t.reportMessage} title={t.reportMessage}
+                  style={{ flex: 'none', width: 36, height: 36, border: 'none', background: 'none', color: '#8C887B', fontSize: 15 }}>⚑</button>
+              )}
             </div>
           )
         })}
       </div>
 
       {note && <div style={{ padding: '8px 12px 0' }}><Note note={note} /></div>}
-      {!chat.other_active ? <div style={{ padding: 16, fontSize: 14, color: '#4A4A48' }}>{t.cantSend}</div> : (
+      {!chat.other_active ? <div style={{ padding: 16, fontSize: 14, color: '#4A4A48' }}>{chat.i_blocked ? t.youBlocked : t.cantSend}</div> : (
         <form onSubmit={send} style={{ padding: 12, borderTop: '1px solid #E1DED5', display: 'flex', flexDirection: 'column', gap: 8 }}>
           {offering && active && (
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontWeight: 700, fontSize: 14 }}>
@@ -137,7 +149,7 @@ function Thread({ chat, userId, onChanged, t }) {
   )
 }
 
-export default function Chat({ chats, error, userId, activeId, onPick, onChanged, t }) {
+export default function Chat({ chats, error, userId, activeId, onPick, onChanged, onReport, t }) {
   const active = chats.find(c => c.id === activeId)
   return (
     <section aria-label={t.messages} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -161,7 +173,7 @@ export default function Chat({ chats, error, userId, activeId, onPick, onChanged
           ))}
         </div>
         {active
-          ? <Thread key={active.id} chat={active} userId={userId} onChanged={onChanged} t={t} />
+          ? <Thread key={active.id} chat={active} userId={userId} onChanged={onChanged} onReport={onReport} t={t} />
           : <div style={{ ...box, flex: '2 1 420px', padding: '40px 20px', textAlign: 'center', color: '#4A4A48' }}>{t.pickChat}</div>}
       </div>
     </section>

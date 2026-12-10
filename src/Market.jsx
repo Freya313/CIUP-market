@@ -125,7 +125,7 @@ function ListingForm({ listing, userId, onDone, onCancel, lang, t }) {
   )
 }
 
-function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, chat, showReason, lang, t }) {
+function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, onReport, chat, showReason, lang, t }) {
   const mine = item.seller_id === userId
   const liked = item.likers.includes(userId)
   const sold = item.status === 'sold'
@@ -168,6 +168,8 @@ function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, chat
         </div>
         {sold && <div>{soldLabel(item.sold_at, t)}</div>}
         {mine && item.likers.length > 0 && <div style={{ fontWeight: 700 }}>♥ {item.likers.length}{item.likerNames.length > 0 && ': ' + item.likerNames.join(', ')}</div>}
+        {!mine && <button onClick={() => onReport({ listing: item.id, title: item.title })} aria-label={t.report + ': ' + item.title}
+          style={{ alignSelf: 'flex-start', minHeight: 32, padding: 0, border: 'none', background: 'none', fontSize: 12, color: '#6B6A64', textDecoration: 'underline' }}>⚑ {t.report}</button>}
         {showReason && !mine && (chat?.i_wrote || liked) && <div style={{ fontWeight: 700 }}>{chat?.i_wrote ? t.youMessaged : t.youHearted}</div>}
       </div>
       {(mine || isAdmin || item.status === 'active' || chat) && (
@@ -186,7 +188,7 @@ function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, chat
   )
 }
 
-export default function Market({ userId, isAdmin, editing, setEditing, chats, onMessage, lang, t }) {
+export default function Market({ userId, isAdmin, editing, setEditing, chats, onMessage, onReport, visible, stamp, lang, t }) {
   const [items, setItems] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [view, setView] = useState('avail')
@@ -217,6 +219,9 @@ export default function Market({ userId, isAdmin, editing, setEditing, chats, on
     const timer = setInterval(refresh, 20000)
     return () => clearInterval(timer)
   }, [refresh])
+
+  // Blocking or reporting elsewhere can change what may be seen.
+  useEffect(() => { if (visible) refresh() }, [visible, stamp, refresh])
 
   const act = (action, message) => run(async () => { await action(); await refresh(); return message })
   const clearFilters = () => { setCat(''); setMaxPrice(''); setCondition(''); setSize(''); setGoBy(''); setColours([]); setBrands([]); setPanel('') }
@@ -383,7 +388,7 @@ export default function Market({ userId, isAdmin, editing, setEditing, chats, on
 
       <div className="listing-grid">
         {shown.map(item => (
-          <ListingCard key={item.id} item={item} userId={userId} isAdmin={isAdmin} busy={busy} act={act} showReason={view === 'fav'} lang={lang} t={t} onMessage={onMessage} chat={myChats.get(item.id)}
+          <ListingCard key={item.id} item={item} userId={userId} isAdmin={isAdmin} busy={busy} act={act} showReason={view === 'fav'} lang={lang} t={t} onMessage={onMessage} onReport={onReport} chat={myChats.get(item.id)}
             onEdit={(l) => { setEditing(l); window.scrollTo({ top: 0 }) }} />
         ))}
       </div>

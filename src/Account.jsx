@@ -6,6 +6,8 @@ import { TURQUOISE, INK, TEAL } from './filters.jsx'
 import Landing from './Landing.jsx'
 import Market from './Market.jsx'
 import Chat from './Chat.jsx'
+import { ReportForm, BlockedList, Reports } from './Safety.jsx'
+import { openReports } from './safety.js'
 import { loadChats, openChat } from './chats.js'
 import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
@@ -243,6 +245,27 @@ function Shell({ profile, lang, t }) {
   }, [refreshChats])
   const unread = chats.reduce((sum, c) => sum + c.unread, 0)
 
+  const [reporting, setReporting] = useState(null) // what the report form is about
+  const [sentNote, setSentNote] = useState(false)
+  const [stamp, setStamp] = useState(0) // changes when the listings must be loaded again
+  const [reports, setReports] = useState([])
+  const refreshReports = useCallback(async () => {
+    if (!isAdmin) return
+    try { setReports(await openReports()) } catch { /* shown as an empty list */ }
+  }, [isAdmin])
+  useEffect(() => {
+    refreshReports()
+    const timer = setInterval(refreshReports, 30000)
+    return () => clearInterval(timer)
+  }, [refreshReports])
+  const closeForm = useCallback(() => setReporting(null), [])
+  const changed = async () => { setStamp(s => s + 1); await refreshChats(); await refreshReports() }
+  const reported = () => {
+    setReporting(null); setSentNote(true); changed()
+    setTimeout(() => setSentNote(false), 5000)
+  }
+  const report = (target) => { setSentNote(false); setReporting(target) }
+
   const message = async (item) => {
     const id = await openChat(item.id, profile.id)
     await refreshChats()
@@ -265,7 +288,8 @@ function Shell({ profile, lang, t }) {
               <button key={key} onClick={() => go(key)} aria-pressed={tab === key}
                 style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 15, background: tab === key ? '#fff' : 'transparent', color: INK }}>
                 {label}
-                {key === 'messages' && unread > 0 && <span style={{ marginLeft: 8, background: '#C4271B', color: '#fff', borderRadius: 999, fontSize: 13, padding: '1px 8px' }}>{unread}</span>}
+                {[['messages', unread], ['account', reports.length]].map(([k, n]) => k === key && n > 0 &&
+                  <span key={k} style={{ marginLeft: 6, background: '#C4271B', color: '#fff', borderRadius: 999, fontSize: 13, padding: '1px 7px' }}>{n}</span>)}
               </button>
             ))}
             <button onClick={() => go('help')} aria-pressed={tab === 'help'} aria-label={help.button} title={help.button}
@@ -278,11 +302,13 @@ function Shell({ profile, lang, t }) {
       )}
       {tab !== 'home' && (
         <main style={page}>
+          {sentNote && <Note note={{ ok: true, text: t.reportSent }} />}
+          {reporting && <ReportForm target={reporting} onClose={closeForm} onSent={reported} t={t} />}
           {/* stays mounted so that filters survive a visit to another page */}
           <div hidden={tab !== 'market'}>
-            <Market userId={profile.id} isAdmin={isAdmin} editing={editing} setEditing={setEditing} chats={chats} onMessage={message} lang={lang} t={t} />
+            <Market userId={profile.id} isAdmin={isAdmin} editing={editing} setEditing={setEditing} chats={chats} onMessage={message} onReport={report} visible={tab === 'market'} stamp={stamp} lang={lang} t={t} />
           </div>
-          {tab === 'messages' && <Chat chats={chats} error={chatsError} userId={profile.id} activeId={chatId} onPick={setChatId} onChanged={refreshChats} t={t} />}
+          {tab === 'messages' && <Chat chats={chats} error={chatsError} userId={profile.id} activeId={chatId} onPick={setChatId} onChanged={refreshChats} onReport={report} t={t} />}
           {tab === 'help' && <HelpPage help={help} onBack={() => go('market')} />}
           {tab === 'account' && (
             <div style={narrow}>
@@ -291,7 +317,9 @@ function Shell({ profile, lang, t }) {
                 <div style={{ alignSelf: 'flex-start', background: '#DDF6EE', color: '#08503F', fontWeight: 800, fontSize: 13, padding: '5px 10px', borderRadius: 999 }}>{t.verifiedBadge}</div>
                 {!isAdmin && <p style={{ margin: 0 }}>{t.validUntil(fmtDate(profile.verified_until, t.locale))}</p>}
               </section>
+              {isAdmin && <Reports reports={reports} onChanged={changed} t={t} />}
               {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList t={t} />}
+              <BlockedList onChanged={changed} t={t} />
               {isAdmin && <Members myId={profile.id} t={t} />}
             </div>
           )}
