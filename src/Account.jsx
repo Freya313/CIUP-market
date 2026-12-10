@@ -5,6 +5,7 @@ import { HELP } from './help.js'
 import { TURQUOISE, INK, TEAL } from './filters.jsx'
 import Landing from './Landing.jsx'
 import Market from './Market.jsx'
+import Privacy from './Privacy.jsx'
 import Chat from './Chat.jsx'
 import { ReportForm, BlockedList, Reports } from './Safety.jsx'
 import { openReports } from './safety.js'
@@ -41,7 +42,7 @@ function ResidentFields({ values, set, t }) {
   )
 }
 
-function SignedOut({ start, t }) {
+function SignedOut({ start, onPrivacy, t }) {
   const [mode, setMode] = useState(start)
   const [values, setValues] = useState({ email: '', password: '', full_name: '', house_id: '', residency_ends_on: '' })
   const set = (key, value) => setValues(v => ({ ...v, [key]: value }))
@@ -74,7 +75,9 @@ function SignedOut({ start, t }) {
       {mode === 'signup' && (
         <>
           <ResidentFields values={values} set={set} t={t} />
-          <p style={{ margin: 0, fontSize: 13, color: '#4A4A48' }}>{t.privacyNote}</p>
+          <p style={{ margin: 0, fontSize: 13, color: '#4A4A48' }}>{t.privacyNote}{' '}
+            <button type="button" onClick={onPrivacy} style={{ border: 'none', background: 'none', padding: 0, color: TEAL, fontWeight: 700, fontSize: 13, textDecoration: 'underline' }}>{t.privacyLink}</button>
+          </p>
         </>
       )}
       <Note note={note} />
@@ -358,6 +361,8 @@ export default function Account() {
   const [recovering, setRecovering] = useState(false)
   const [auth, setAuth] = useState(null) // signed out: null shows the welcome page
   const [lang, setLang] = useState(readLang)
+  const [privacy, setPrivacy] = useState(false)
+  const closePrivacy = useCallback(() => setPrivacy(false), [])
   const t = STRINGS[lang]
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
@@ -385,7 +390,7 @@ export default function Account() {
       <div style={narrow}>
         <button onClick={() => setAuth(null)} style={{ alignSelf: 'flex-start', minHeight: 44, padding: 0, border: 'none', background: 'none', color: TEAL, fontWeight: 700, fontSize: 15 }}>{t.back}</button>
         <img src="/logo.svg" alt="Csifacile" width="188" height="96" style={{ alignSelf: 'center' }} />
-        <SignedOut key={auth} start={auth} t={t} />
+        <SignedOut key={auth} start={auth} onPrivacy={() => setPrivacy(true)} t={t} />
       </div>
     </main>
   )
@@ -410,7 +415,11 @@ export default function Account() {
         </div>
       </div>
       {content}
-      <footer style={{ padding: '16px 20px', textAlign: 'center', fontSize: 13, color: '#4A4A48' }}>{t.footer}</footer>
+      <footer style={{ padding: '16px 20px', textAlign: 'center', fontSize: 13, color: '#4A4A48' }}>
+        {t.footer}{' · '}
+        <button onClick={() => setPrivacy(true)} style={{ minHeight: 44, border: 'none', background: 'none', padding: 0, color: TEAL, fontWeight: 700, fontSize: 13, textDecoration: 'underline' }}>{t.privacyLink}</button>
+      </footer>
+      {privacy && <Privacy lang={lang} onClose={closePrivacy} />}
     </div>
   )
 }

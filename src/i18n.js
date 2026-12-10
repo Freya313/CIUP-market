@@ -216,6 +216,7 @@ const fr = {
 // Wording for accounts and real listings.
 Object.assign(en, {
   testBanner: 'Test version with log-in',
+  privacyLink: 'Privacy notice',
   footer: 'For CIUP Paris residents · Test version',
   notConfigured: 'Supabase is not configured. Check .env.login.local.',
   posted: 'Your item is live for verified residents.',
@@ -332,6 +333,7 @@ Object.assign(en, {
 
 Object.assign(fr, {
   testBanner: 'Version test avec connexion',
+  privacyLink: 'Confidentialité',
   footer: 'Pour les résidents de la CIUP · Version test',
   notConfigured: "Supabase n'est pas configuré. Vérifiez .env.login.local.",
   posted: 'Votre annonce est visible par les résidents vérifiés.',
