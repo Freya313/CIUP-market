@@ -7,7 +7,7 @@ const CONTACT = 'freya.kreuser@gmail.com'
 const TEXT = {
   en: {
     title: 'Privacy notice',
-    updated: 'Last updated: 10 December 2026',
+    updated: 'Last updated: 11 December 2026',
     close: 'Close',
     sections: [
       ['Who is responsible', ['Csifacile is a student project run by Freya. It is not run by the Cité internationale universitaire de Paris. Questions and requests about your data: ' + CONTACT + '.']],
@@ -28,7 +28,7 @@ const TEXT = {
         'Your email address is not shown to other users.',
       ]],
       ['Service providers', [
-        'Supabase stores the database, photos and log-ins. Render delivers the website. Account emails (confirmation, password reset) are sent through Google’s Gmail. All three are companies based in the United States, so data may be processed outside the European Union.',
+        'Supabase stores the database, photos and log-ins on servers in Ireland. Render delivers the website. Both are companies based in the United States, so data may be processed outside the European Union.',
       ]],
       ['How long', [
         '30 days after your verification expires, your email and log-in are deleted and your name, house and residency date are removed. Your listings are no longer shown. Photos and messages you sent are kept without your name until you ask for them to be deleted.',
@@ -43,7 +43,7 @@ const TEXT = {
   },
   fr: {
     title: 'Politique de confidentialité',
-    updated: 'Dernière mise à jour : 10 décembre 2026',
+    updated: 'Dernière mise à jour : 11 décembre 2026',
     close: 'Fermer',
     sections: [
       ['Qui est responsable', ['Csifacile est un projet étudiant géré par Freya. Il n’est pas géré par la Cité internationale universitaire de Paris. Questions et demandes concernant vos données : ' + CONTACT + '.']],
@@ -64,7 +64,7 @@ const TEXT = {
         'Votre adresse e-mail n’est pas montrée aux autres.',
       ]],
       ['Les prestataires', [
-        'Supabase héberge la base de données, les photos et les connexions. Render diffuse le site. Les e-mails liés au compte (confirmation, mot de passe) sont envoyés par Gmail, de Google. Ces trois entreprises sont établies aux États-Unis : des données peuvent donc être traitées hors de l’Union européenne.',
+        'Supabase héberge la base de données, les photos et les connexions sur des serveurs en Irlande. Render diffuse le site. Ces deux entreprises sont établies aux États-Unis : des données peuvent donc être traitées hors de l’Union européenne.',
       ]],
       ['Combien de temps', [
         '30 jours après la fin de votre vérification, votre e-mail et votre connexion sont supprimés, ainsi que votre nom, votre maison et votre date de résidence. Vos annonces ne sont plus affichées. Les photos et les messages envoyés sont conservés sans votre nom jusqu’à ce que vous demandiez leur suppression.',

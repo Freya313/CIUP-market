@@ -12,6 +12,10 @@ import { openReports } from './safety.js'
 import { loadChats, openChat } from './chats.js'
 import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
+// While email sending is not set up, the admin creates accounts in Supabase and
+// public sign-up is switched off there. Set to false once emails work.
+const INVITE_ONLY = true
+
 const narrow = { width: '100%', maxWidth: 480, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }
 const title = { margin: 0, fontSize: 22 }
 
@@ -84,9 +88,32 @@ function SignedOut({ start, onPrivacy, t }) {
       <button type="submit" disabled={busy} style={primary}>{{ signin: t.signIn, signup: t.signUp, reset: t.sendReset }[mode]}</button>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {mode !== 'signin' && <button type="button" style={secondary} onClick={() => setMode('signin')}>{t.backToSignIn}</button>}
-        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('signup')}>{t.createAccount}</button>}
-        {mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('reset')}>{t.forgot}</button>}
+        {!INVITE_ONLY && mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('signup')}>{t.createAccount}</button>}
+        {!INVITE_ONLY && mode === 'signin' && <button type="button" style={secondary} onClick={() => setMode('reset')}>{t.forgot}</button>}
+        {INVITE_ONLY && <p style={{ margin: 0, fontSize: 14, color: '#4A4A48', overflowWrap: 'anywhere' }}>{t.inviteOnly}</p>}
       </div>
+    </form>
+  )
+}
+
+// Lets people replace the password they were given.
+function ChangePassword({ t }) {
+  const [password, setPassword] = useState('')
+  const { busy, note, run } = useAction()
+  const save = (e) => {
+    e.preventDefault()
+    run(async () => {
+      unwrap(await supabase.auth.updateUser({ password }))
+      setPassword('')
+      return t.passwordChanged
+    })
+  }
+  return (
+    <form style={card} onSubmit={save}>
+      <h2 style={{ margin: 0, fontSize: 18 }}>{t.changePassword}</h2>
+      <Field label={t.newPassword} type="password" minLength={8} value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" />
+      <Note note={note} />
+      <button type="submit" disabled={busy} style={secondary}>{t.savePassword}</button>
     </form>
   )
 }
@@ -323,6 +350,7 @@ function Shell({ profile, lang, t }) {
               {isAdmin && <Reports reports={reports} onChanged={changed} t={t} />}
               {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList t={t} />}
               <BlockedList onChanged={changed} t={t} />
+              <ChangePassword t={t} />
               {isAdmin && <Members myId={profile.id} t={t} />}
             </div>
           )}
@@ -367,7 +395,7 @@ export default function Account() {
 
   useEffect(() => { document.documentElement.lang = lang }, [lang])
   const chooseLang = (next) => { setLang(next); saveLang(next) }
-  const openAuth = (mode) => { setAuth(mode); window.scrollTo(0, 0) }
+  const openAuth = (mode) => { setAuth(INVITE_ONLY ? 'signin' : mode); window.scrollTo(0, 0) }
 
   useEffect(() => {
     if (!isConfigured) return
@@ -411,7 +439,7 @@ export default function Account() {
             ))}
           </div>
           {session && <button onClick={() => supabase.auth.signOut()} style={{ ...barButton, padding: '0 12px', border: '1.5px solid #fff', background: 'transparent', color: '#fff' }}>{t.signOut}</button>}
-          {session === null && <button onClick={() => openAuth('signin')} style={{ ...barButton, padding: '0 14px', border: 'none', background: '#fff', color: INK }}>{t.logInSignUp}</button>}
+          {session === null && <button onClick={() => openAuth('signin')} style={{ ...barButton, padding: '0 14px', border: 'none', background: '#fff', color: INK }}>{INVITE_ONLY ? t.signIn : t.logInSignUp}</button>}
         </div>
       </div>
       {content}
