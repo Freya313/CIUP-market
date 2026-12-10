@@ -7,11 +7,13 @@ const TEXT = {
     intro: 'Pass it on to a neighbour on campus before you have to pack it, or bin it.',
     browse: 'Browse the market',
     sell: 'Sell something',
+    roomAlt: 'A small student room with a desk, bags, boots and star garlands',
+    roomNote: 'one year of stuff',
     story: [
-      { photo: 'warehouse', alt: 'A shopping trolley with plants next to a stack of flat-pack boxes', note: 'day one ✨', title: 'You move in', text: 'An empty room, one big trip to IKEA, maybe a vintage find or two. Suddenly it feels like home.' },
-      { photo: 'room', alt: 'A small student room with a desk, bags, boots and star garlands', note: 'just one more thing…', title: 'Then a year happens', text: 'Another poster, another pair of boots, a plant or two. The room does not get any bigger.' },
-      { photo: 'friends-boxes', position: 'center 55%', alt: 'Two friends laughing behind a pile of moving boxes', note: 'wait, already?', title: 'Suddenly it is time to go', text: 'You bought it a few months ago, it still works, and there is no way it fits in your suitcase.' },
-      { photo: 'moving-truck', alt: 'An open moving truck full of furniture and plants', note: 'moving day', title: 'And the clock is ticking', text: 'Add the date it has to be gone by, so neighbours see what is urgent first.' },
+      { note: 'day one ✨', title: 'You move in', text: 'An empty room, one big trip to IKEA, maybe a vintage find or two. Suddenly it feels like home.' },
+      { note: 'just one more thing…', title: 'Then a year happens', text: 'Another poster, another pair of boots, a plant or two. The room does not get any bigger.' },
+      { note: 'wait, already?', title: 'Suddenly it is time to go', text: 'You bought it a few months ago, it still works, and there is no way it fits in your suitcase.' },
+      { note: 'moving day', title: 'And the clock is ticking', text: 'Add the date it has to be gone by, so neighbours see what is urgent first.' },
     ],
     whyTitle: 'Everyone has a reason',
     reasons: [
@@ -33,11 +35,13 @@ const TEXT = {
     intro: 'Transmettez à un voisin du campus avant de devoir tout emballer, ou jeter.',
     browse: 'Voir les annonces',
     sell: 'Vendre un objet',
+    roomAlt: 'Une petite chambre étudiante avec un bureau, des sacs, des bottes et des guirlandes d’étoiles',
+    roomNote: 'un an d’affaires',
     story: [
-      { photo: 'warehouse', alt: 'Un chariot avec des plantes à côté d’une pile de meubles en kit', note: 'jour un ✨', title: 'Vous emménagez', text: 'Une chambre vide, une grosse virée chez IKEA, une ou deux trouvailles vintage. On se sent vite chez soi.' },
-      { photo: 'room', alt: 'Une petite chambre étudiante avec un bureau, des sacs, des bottes et des guirlandes d’étoiles', note: 'juste un dernier truc…', title: 'Puis une année passe', text: 'Une affiche de plus, une paire de bottes de plus, une plante ou deux. La chambre, elle, ne grandit pas.' },
-      { photo: 'friends-boxes', position: 'center 55%', alt: 'Deux amies qui rient derrière une pile de cartons', note: 'déjà ?', title: 'Soudain, il faut partir', text: 'Acheté il y a quelques mois, ça marche encore, et ça ne rentrera jamais dans la valise.' },
-      { photo: 'moving-truck', alt: 'Un camion de déménagement ouvert, rempli de meubles et de plantes', note: 'jour du départ', title: 'Et le temps presse', text: 'Indiquez la date limite : les voisins voient d’abord ce qui est urgent.' },
+      { note: 'jour un ✨', title: 'Vous emménagez', text: 'Une chambre vide, une grosse virée chez IKEA, une ou deux trouvailles vintage. On se sent vite chez soi.' },
+      { note: 'juste un dernier truc…', title: 'Puis une année passe', text: 'Une affiche de plus, une paire de bottes de plus, une plante ou deux. La chambre, elle, ne grandit pas.' },
+      { note: 'déjà ?', title: 'Soudain, il faut partir', text: 'Acheté il y a quelques mois, ça marche encore, et ça ne rentrera jamais dans la valise.' },
+      { note: 'jour du départ', title: 'Et le temps presse', text: 'Indiquez la date limite : les voisins voient d’abord ce qui est urgent.' },
     ],
     whyTitle: 'Chacun a sa raison',
     reasons: [
@@ -55,10 +59,9 @@ const TEXT = {
   },
 }
 
-// Our own campus photos: [file, caption]
+// All photos are our own, taken on campus. [file, caption]
 const HOUSES = [
   ['house-tunisie', 'Maison de la Tunisie'],
-  ['house-internationale', 'Maison Internationale'],
   ['house-heine', 'Maison Heinrich Heine'],
 ]
 
@@ -82,24 +85,29 @@ export default function Landing({ lang, onBrowse, onSell }) {
           {actions}
         </div>
         <figure className="polaroid tilt-right">
-          <img src="/landing/campus-friends.jpg" alt="" style={{ objectPosition: 'center 80%' }} />
+          <img src="/landing/house-internationale.jpg" alt="Maison Internationale" style={{ objectPosition: 'center 70%' }} />
           <figcaption>{text.endNote}</figcaption>
         </figure>
       </section>
 
-      {text.story.map((step, i) => (
-        <section className="landing-step" key={step.photo}>
-          <figure className={'polaroid ' + (i % 2 ? 'tilt-right' : 'tilt-left')}>
-            <img src={'/landing/' + step.photo + '.jpg'} alt={step.alt} loading="lazy" style={{ objectPosition: step.position }} />
-            <figcaption>{step.note}</figcaption>
-          </figure>
-          <div>
-            <span className="landing-number">{i + 1}</span>
-            <h2>{step.title}</h2>
-            <p>{step.text}</p>
-          </div>
-        </section>
-      ))}
+      <section className="landing-step">
+        <figure className="polaroid tilt-left">
+          <img src="/landing/room.jpg" alt={text.roomAlt} loading="lazy" />
+          <figcaption>{text.roomNote}</figcaption>
+        </figure>
+        <ol className="landing-story">
+          {text.story.map((step, i) => (
+            <li key={step.title}>
+              <span className="landing-number">{i + 1}</span>
+              <div>
+                <span className="landing-note">{step.note}</span>
+                <h2>{step.title}</h2>
+                <p>{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       <section className="landing-campus">
         <h2>{text.campusTitle}</h2>

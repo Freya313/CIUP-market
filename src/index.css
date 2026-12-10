@@ -18,7 +18,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid #0B6B57; outline-
 .landing p.landing-kicker { display: inline-block; background: #47D7AC; border-radius: 999px; padding: 5px 14px; font-size: 13px; font-weight: 700; margin-bottom: 16px; color: #1D1D1B; }
 .landing-intro { max-width: 30em; }
 .landing-hero, .landing-step { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
-.landing-step:nth-of-type(odd) > figure { order: 2; }
+.landing-story { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 30px; }
+.landing-story li { display: flex; gap: 16px; align-items: flex-start; }
+.landing-story .landing-number { flex: none; margin: 0; }
+.landing-story h2 { font-size: clamp(22px, 3vw, 28px); margin-bottom: 8px; }
+.landing-note { display: block; font-family: 'Caveat', cursive; font-size: 24px; line-height: 1; color: #0B6B57; margin-bottom: 4px; }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
 .landing-actions button { min-height: 52px; padding: 0 24px; border-radius: 999px; font-size: 16px; font-weight: 800; }
 .landing-primary { border: 2px solid #1D1D1B; background: #1D1D1B; color: #fff; }
@@ -40,7 +44,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid #0B6B57; outline-
 .landing-end h2 { max-width: 18em; margin: 0 auto; }
 .landing-end .landing-actions { justify-content: center; }
 .landing-campus { text-align: center; }
-.landing-houses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 38px; }
+.landing-houses { display: grid; grid-template-columns: repeat(2, minmax(0, 320px)); justify-content: center; gap: 40px; margin-top: 38px; }
 .landing-houses .polaroid img { aspect-ratio: 3 / 4; object-position: center bottom; }
 .landing-houses figcaption { font-size: 22px; }
 .landing section.landing-meet { position: relative; }
@@ -53,7 +57,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid #0B6B57; outline-
   .landing-meet img { height: 300px; }
   .landing-meet > div { margin: -48px 10px 0; }
   .landing-hero, .landing-step { grid-template-columns: 1fr; gap: 32px; }
-  .landing-step:nth-of-type(odd) > figure { order: 0; }
   .polaroid { max-width: 320px; }
   .landing-reasons { grid-template-columns: 1fr 1fr; }
 }
