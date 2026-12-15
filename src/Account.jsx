@@ -10,6 +10,8 @@ import Chat from './Chat.jsx'
 import { ReportForm, BlockedList, Reports } from './Safety.jsx'
 import { openReports } from './safety.js'
 import { loadChats, openChat } from './chats.js'
+import { track, trackView } from './track.js'
+import { FeedbackPage, FeedbackIcon, FeedbackList, Stats, LoginWall, PayoutSettings } from './Launch.jsx'
 import { card, field, input, primary, secondary, today, fmtDate, useAction, Note, Field } from './ui.jsx'
 
 // Anyone can sign up; the admin's approval is what lets them in. Email sending is not set
@@ -51,6 +53,7 @@ function SignedOut({ start, onPrivacy, t }) {
   const [values, setValues] = useState({ email: '', password: '', full_name: '', house_id: '', residency_ends_on: '' })
   const set = (key, value) => setValues(v => ({ ...v, [key]: value }))
   const { busy, note, run } = useAction()
+  useEffect(() => { trackView(mode === 'signup' ? 'signup' : 'signin'); if (mode === 'signup') track('signup_started') }, [mode])
 
   const submit = (e) => {
     e.preventDefault()
@@ -60,6 +63,7 @@ function SignedOut({ start, onPrivacy, t }) {
         unwrap(await supabase.auth.signInWithPassword({ email, password }))
       } else if (mode === 'signup') {
         const { session } = unwrap(await supabase.auth.signUp({ email, password, options: { data: details, emailRedirectTo: window.location.origin } }))
+        track('signup_done')
         // With email confirmation on, there is no session until the link is clicked.
         if (!session) return t.checkEmail
       } else {
@@ -140,6 +144,7 @@ function Unverified({ profile, reload, t }) {
   const set = (key, value) => setValues(v => ({ ...v, [key]: value }))
   const { busy, note, run } = useAction()
 
+  useEffect(() => { trackView('waiting') }, [])
   const heading = profile.verification_status === 'rejected' ? t.declined
     : profile.verification_status === 'verified' ? t.expired
     : t.waiting
@@ -304,11 +309,13 @@ function Shell({ profile, lang, t }) {
 
   const message = async (item) => {
     const id = await openChat(item.id, profile.id)
+    track('message')
     await refreshChats()
     setChatId(id)
     go('messages')
   }
   const go = (next) => { setTab(next); setEditing(null); window.scrollTo(0, 0) }
+  useEffect(() => { trackView(tab === 'home' ? 'landing' : tab) }, [tab])
   const sell = () => { setTab('market'); setEditing(e => e === 'new' ? null : 'new') }
 
   return (
@@ -332,6 +339,10 @@ function Shell({ profile, lang, t }) {
               style={{ width: 44, height: 44, borderRadius: 999, border: '2px solid ' + INK, fontWeight: 800, fontSize: 20, background: tab === 'help' ? INK : 'transparent', color: tab === 'help' ? '#fff' : INK }}>
               ?
             </button>
+            <button onClick={() => go('feedback')} aria-pressed={tab === 'feedback'} aria-label={t.feedbackButton} title={t.feedbackButton}
+              style={{ width: 44, height: 44, borderRadius: 999, border: '2px solid ' + INK, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: tab === 'feedback' ? INK : 'transparent', color: tab === 'feedback' ? '#fff' : INK }}>
+              <FeedbackIcon />
+            </button>
           </nav>
           <button onClick={sell} style={{ ...primary, background: INK, color: '#fff' }}>{t.sell}</button>
         </header>
@@ -346,6 +357,7 @@ function Shell({ profile, lang, t }) {
           </div>
           {tab === 'messages' && <Chat chats={chats} error={chatsError} userId={profile.id} activeId={chatId} onPick={setChatId} onChanged={refreshChats} onReport={report} t={t} />}
           {tab === 'help' && <HelpPage help={help} onBack={() => go('market')} />}
+          {tab === 'feedback' && <FeedbackPage t={t} onBack={() => go('market')} />}
           {tab === 'account' && (
             <div style={narrow}>
               <section style={card}>
@@ -353,15 +365,64 @@ function Shell({ profile, lang, t }) {
                 <div style={{ alignSelf: 'flex-start', background: '#DDF6EE', color: '#08503F', fontWeight: 800, fontSize: 13, padding: '5px 10px', borderRadius: 999 }}>{t.verifiedBadge}</div>
                 {!isAdmin && <p style={{ margin: 0 }}>{t.validUntil(fmtDate(profile.verified_until, t.locale))}</p>}
               </section>
+              {isAdmin && <Stats t={t} />}
               {isAdmin && <Reports reports={reports} onChanged={changed} t={t} />}
               {['trusted', 'house_rep', 'admin'].includes(profile.role) && <PendingList onChanged={refreshReports} t={t} />}
+              <PayoutSettings t={t} />
               <BlockedList onChanged={changed} t={t} />
               <ChangePassword t={t} />
+              {isAdmin && <FeedbackList t={t} />}
               {isAdmin && <Members myId={profile.id} t={t} />}
             </div>
           )}
         </main>
       )}
+    </>
+  )
+}
+
+// Visitors without an account can look around; anything personal asks them to sign up.
+function Guest({ lang, t, onSignUp, onLogIn, onHome }) {
+  const [tab, setTab] = useState('market')
+  const [wall, setWall] = useState(null)
+  const help = HELP[lang]
+  useEffect(() => { trackView(tab) }, [tab])
+  const ask = useCallback((reason) => { track('wall', reason); setWall(reason) }, [])
+  const closeWall = useCallback(() => setWall(null), [])
+  const go = (next) => { setTab(next); window.scrollTo(0, 0) }
+  const navButton = (key, label) => (
+    <button key={key} onClick={() => go(key)} aria-pressed={tab === key}
+      style={{ minHeight: 44, padding: '0 12px', borderRadius: 10, border: 'none', fontWeight: 700, fontSize: 15, background: tab === key ? '#fff' : 'transparent', color: INK }}>{label}</button>
+  )
+  return (
+    <>
+      <header style={{ background: TURQUOISE, padding: '12px 20px', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', justifyContent: 'space-between' }}>
+        <button onClick={onHome} style={{ border: 'none', background: '#fff', borderRadius: 14, padding: '4px 10px' }}>
+          <img src="/logo.svg" alt="Csifacile" width="141" height="72" style={{ display: 'block' }} />
+        </button>
+        <nav style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} aria-label={t.sections}>
+          {navButton('market', t.market)}
+          <button onClick={() => go('help')} aria-pressed={tab === 'help'} aria-label={help.button} title={help.button}
+            style={{ width: 44, height: 44, borderRadius: 999, border: '2px solid ' + INK, fontWeight: 800, fontSize: 20, background: tab === 'help' ? INK : 'transparent', color: tab === 'help' ? '#fff' : INK }}>?</button>
+          <button onClick={() => go('feedback')} aria-pressed={tab === 'feedback'} aria-label={t.feedbackButton} title={t.feedbackButton}
+            style={{ width: 44, height: 44, borderRadius: 999, border: '2px solid ' + INK, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: tab === 'feedback' ? INK : 'transparent', color: tab === 'feedback' ? '#fff' : INK }}>
+            <FeedbackIcon />
+          </button>
+        </nav>
+        <button onClick={() => ask('sell')} style={{ ...primary, background: INK, color: '#fff' }}>{t.sell}</button>
+      </header>
+      <main style={page}>
+        <div style={{ background: '#fff', border: '1px solid #E1DED5', borderRadius: 12, padding: '10px 14px', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', fontSize: 14 }}>
+          <span>{t.guestHint}</span>
+          <button onClick={onSignUp} style={{ ...primary, minHeight: 40, fontSize: 14, padding: '0 16px' }}>{t.guestSignUp}</button>
+        </div>
+        <div hidden={tab !== 'market'}>
+          <Market guest onWall={ask} userId={null} isAdmin={false} editing={null} setEditing={() => {}} chats={[]} onMessage={() => {}} onReport={() => {}} visible={tab === 'market'} stamp={0} lang={lang} t={t} />
+        </div>
+        {tab === 'help' && <HelpPage help={help} onBack={() => go('market')} />}
+        {tab === 'feedback' && <FeedbackPage t={t} onBack={() => go('market')} />}
+      </main>
+      {wall && <LoginWall reason={wall} onSignUp={onSignUp} onLogIn={onLogIn} onClose={closeWall} t={t} />}
     </>
   )
 }
@@ -396,6 +457,8 @@ export default function Account() {
   const [auth, setAuth] = useState(null) // signed out: null shows the welcome page
   const [lang, setLang] = useState(readLang)
   const [privacy, setPrivacy] = useState(false)
+  useEffect(() => { if (privacy) trackView('privacy') }, [privacy])
+  useEffect(() => { if (session === null && !auth) trackView('landing') }, [session, auth])
   const closePrivacy = useCallback(() => setPrivacy(false), [])
   const t = STRINGS[lang]
 
@@ -418,7 +481,8 @@ export default function Account() {
   let content
   if (!isConfigured) content = <main style={page}><Note note={{ ok: false, text: t.notConfigured }} /></main>
   else if (session === undefined) content = <main style={page}><div role="status">{t.loading}</div></main>
-  else if (!session && !auth) content = <Landing lang={lang} onBrowse={() => openAuth('signin')} onSell={() => openAuth('signup')} />
+  else if (!session && !auth) content = <Landing lang={lang} onBrowse={() => openAuth('guest')} onSell={() => openAuth('signup')} />
+  else if (!session && auth === 'guest') content = <Guest lang={lang} t={t} onSignUp={() => openAuth('signup')} onLogIn={() => openAuth('signin')} onHome={() => setAuth(null)} />
   else if (!session) content = (
     <main style={page}>
       <div style={narrow}>

@@ -31,6 +31,13 @@ export async function loadListings() {
   })
 }
 
+// What a visitor who is not signed in may see: available items, with no seller or heart details.
+export async function loadPublicListings() {
+  const listings = unwrap(await supabase.rpc('public_listings'))
+  const urlFor = await photoUrls(listings.flatMap(l => l.photos))
+  return listings.map(l => ({ ...l, photo: urlFor(l.photos[0]), seller: null, likers: [], likerNames: [] }))
+}
+
 // Redrawing the picture shrinks it and drops hidden data such as the GPS location.
 async function shrink(file) {
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error('This picture format is not supported. Use a JPG or PNG.') })

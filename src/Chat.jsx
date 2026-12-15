@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { loadMessages, sendMessage, respondOffer, markRead } from './chats.js'
-import { updateListing } from './listings.js'
 import { blockChat } from './safety.js'
+import { SalePanel, saleForChat, sellTo } from './Launch.jsx'
+import { track } from './track.js'
 import { TURQUOISE, INK, TEAL } from './filters.jsx'
 import { input, primary, secondary, money, useAction, Note } from './ui.jsx'
 
@@ -20,14 +21,16 @@ function Thread({ chat, userId, onChanged, onReport, t }) {
   const [draft, setDraft] = useState('')
   const [offering, setOffering] = useState(false)
   const [offer, setOffer] = useState('')
+  const [sale, setSale] = useState(null)
   const { busy, note, run } = useAction()
   const scroller = useRef(null)
   const top = useRef(null)
   const read = useRef(0)
 
   const refresh = useCallback(async () => {
-    const list = await loadMessages(chat.id)
+    const [list, saleNow] = await Promise.all([loadMessages(chat.id), saleForChat(chat.id)])
     setMessages(list)
+    setSale(saleNow)
     const newest = list.filter(m => m.sender_id !== userId).at(-1)?.id || 0
     if (newest > read.current && !document.hidden) {
       await markRead(chat.id)
@@ -82,11 +85,12 @@ function Thread({ chat, userId, onChanged, onReport, t }) {
           <button style={quiet} onClick={() => onReport({ conversation: chat.id, title: chat.other_name })}>⚑ {t.report}</button>
           {!chat.i_blocked && <button disabled={busy} style={quiet} onClick={block}>{t.block}</button>}
           {statusPill(chat.listing_status, t)}
-          {chat.selling && active && <button disabled={busy} style={secondary} onClick={() => act(() => updateListing(chat.listing_id, { status: 'sold' }))}>{t.markSold}</button>}
+          {chat.selling && active && <button disabled={busy} style={secondary} onClick={() => { if (window.confirm(t.confirmSellTo(chat.other_name, money(agreed ? agreed.offer_cents : chat.price_cents, t)))) act(async () => { await sellTo(chat.id); track('sold', 'messages') }) }}>{t.sellTo(chat.other_name)}</button>}
         </div>
       </div>
 
-      {agreed && <div style={{ background: MINT, color: '#08503F', padding: '10px 16px', fontWeight: 700, fontSize: 14 }}>{t.priceAgreed(money(agreed.offer_cents, t), chat.selling)}</div>}
+      <SalePanel chat={chat} sale={sale} act={act} t={t} />
+      {agreed && !sale && <div style={{ background: MINT, color: '#08503F', padding: '10px 16px', fontWeight: 700, fontSize: 14 }}>{t.priceAgreed(money(agreed.offer_cents, t), chat.selling)}</div>}
 
       <div ref={scroller} style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 8, background: '#FAF9F5', minHeight: 220, maxHeight: '50vh', overflowY: 'auto' }}>
         {!messages && <div role="status">{t.loading}</div>}

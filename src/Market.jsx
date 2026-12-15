@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
-import { loadListings, createListing, updateListing, deleteListing, setHeart } from './listings.js'
+import { loadListings, loadPublicListings, createListing, updateListing, deleteListing, setHeart } from './listings.js'
 import { CONDITIONS, COLOURS, BRANDS, colourName, tidyBrand, catName, isIn, sizesFor, childrenOf, iconFor } from './categories.js'
 import { search } from './search.js'
+import { track } from './track.js'
 import { CategoryPicker, Choices, MultiChoices, TURQUOISE, INK, TEAL } from './filters.jsx'
 import { input, field, secondary, today, isoIn, daysUntil, fmtDate, money, useAction, Note } from './ui.jsx'
 
@@ -57,7 +58,7 @@ function ListingForm({ listing, userId, onDone, onCancel, lang, t }) {
         description: values.description.trim() || null, sell_by: values.sell_by || null,
       }
       if (listing) await updateListing(listing.id, details)
-      else await createListing(userId, details, file)
+      else { await createListing(userId, details, file); track('listing_posted') }
       await onDone(listing ? t.saved : t.posted)
     })
   }
@@ -125,8 +126,8 @@ function ListingForm({ listing, userId, onDone, onCancel, lang, t }) {
   )
 }
 
-function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, onReport, chat, showReason, lang, t }) {
-  const mine = item.seller_id === userId
+function ListingCard({ item, userId, guest, onWall, isAdmin, busy, act, onEdit, onMessage, onReport, chat, showReason, lang, t }) {
+  const mine = !guest && item.seller_id === userId
   const liked = item.likers.includes(userId)
   const sold = item.status === 'sold'
   const hidden = item.status === 'withdrawn'
@@ -152,7 +153,7 @@ function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, onRe
           </span>
         )}
         {!mine && (!sold || liked) && (
-          <button disabled={busy} onClick={() => act(() => setHeart(item.id, userId, !liked))} aria-pressed={liked} aria-label={(liked ? t.removeFavourite : t.addFavourite) + item.title}
+          <button disabled={busy} onClick={() => guest ? onWall('heart') : act(async () => { await setHeart(item.id, userId, !liked); if (!liked) track('heart') })} aria-pressed={liked} aria-label={(liked ? t.removeFavourite : t.addFavourite) + item.title}
             style={{ position: 'absolute', bottom: 6, right: 6, width: 40, height: 40, borderRadius: 999, border: 'none', background: '#fff', fontSize: 21, lineHeight: 1, color: liked ? '#C4271B' : '#6B6A64', boxShadow: '0 2px 6px rgba(0,0,0,0.12)' }}>
             {liked ? '♥' : '♡'}
           </button>
@@ -164,18 +165,18 @@ function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, onRe
         <div>{meta || catName(item.cat, lang)}</div>
         {item.description && <div title={item.description} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', color: '#33332F' }}>{item.description}</div>}
         <div>
-          {mine ? t.yourListing : item.seller ? <>{item.seller.full_name} · {item.seller.house} <span style={{ color: TEAL, fontWeight: 800 }}>✓</span></> : t.sellerGone}
+          {mine ? t.yourListing : guest ? <>{t.guestSeller} <span style={{ color: TEAL, fontWeight: 800 }}>✓</span></> : item.seller ? <>{item.seller.full_name} · {item.seller.house} <span style={{ color: TEAL, fontWeight: 800 }}>✓</span></> : t.sellerGone}
         </div>
         {sold && <div>{soldLabel(item.sold_at, t)}</div>}
         {mine && item.likers.length > 0 && <div style={{ fontWeight: 700 }}>♥ {item.likers.length}{item.likerNames.length > 0 && ': ' + item.likerNames.join(', ')}</div>}
-        {!mine && <button onClick={() => onReport({ listing: item.id, title: item.title })} aria-label={t.report + ': ' + item.title}
+        {!mine && <button onClick={() => guest ? onWall('report') : onReport({ listing: item.id, title: item.title })} aria-label={t.report + ': ' + item.title}
           style={{ alignSelf: 'flex-start', minHeight: 32, padding: 0, border: 'none', background: 'none', fontSize: 12, color: '#6B6A64', textDecoration: 'underline' }}>⚑ {t.report}</button>}
         {showReason && !mine && (chat?.i_wrote || liked) && <div style={{ fontWeight: 700 }}>{chat?.i_wrote ? t.youMessaged : t.youHearted}</div>}
       </div>
       {(mine || isAdmin || item.status === 'active' || chat) && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
           {!mine && (item.status === 'active' || chat) && (
-            <button disabled={busy} style={{ ...action, border: '1.5px solid ' + TEAL, color: TEAL }} onClick={() => act(() => onMessage(item))}>{chat ? t.openChat : t.message}</button>
+            <button disabled={busy} style={{ ...action, border: '1.5px solid ' + TEAL, color: TEAL }} onClick={() => guest ? onWall('message') : act(() => onMessage(item))}>{chat ? t.openChat : t.message}</button>
           )}
           {mine && <button disabled={busy} style={action} onClick={() => onEdit(item)}>{t.edit}</button>}
           {mine && item.status === 'active' && <button disabled={busy} style={{ ...action, border: 'none', background: TURQUOISE }} onClick={change('sold', t.markedSold)}>{t.markSold}</button>}
@@ -188,7 +189,7 @@ function ListingCard({ item, userId, isAdmin, busy, act, onEdit, onMessage, onRe
   )
 }
 
-export default function Market({ userId, isAdmin, editing, setEditing, chats, onMessage, onReport, visible, stamp, lang, t }) {
+export default function Market({ userId, guest, onWall, isAdmin, editing, setEditing, chats, onMessage, onReport, visible, stamp, lang, t }) {
   const [items, setItems] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [view, setView] = useState('avail')
@@ -205,14 +206,21 @@ export default function Market({ userId, isAdmin, editing, setEditing, chats, on
   const [brands, setBrands] = useState([])
   const { busy, note, run } = useAction()
 
+  // Count searches (never the words typed) once someone has paused typing.
+  useEffect(() => {
+    if (q.trim().length < 3) return
+    const timer = setTimeout(() => track('search'), 1500)
+    return () => clearTimeout(timer)
+  }, [q])
+
   const refresh = useCallback(async () => {
     try {
-      setItems(await loadListings())
+      setItems(guest ? await loadPublicListings() : await loadListings())
       setLoadError('')
     } catch (e) {
       setLoadError(e.message)
     }
-  }, [])
+  }, [guest])
 
   useEffect(() => {
     refresh()
@@ -305,7 +313,7 @@ export default function Market({ userId, isAdmin, editing, setEditing, chats, on
           <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder={t.searchHint} style={{ ...input, width: '100%', borderRadius: 12 }} />
         </label>
         <div role="group" aria-label={t.status} style={{ display: 'flex', flexWrap: 'wrap', background: '#E7E4DA', borderRadius: 12, padding: 4, gap: 4 }}>
-          {[['avail', t.tabAvailable], ['fav', t.tabFavourites], ['mine', t.tabMine]].map(([v, label]) => (
+          {[['avail', t.tabAvailable], ['fav', t.tabFavourites], ['mine', t.tabMine]].filter(([v]) => !guest || v === 'avail').map(([v, label]) => (
             <button key={v} onClick={() => { setView(v); clearFilters(); setSoonOn(false); setSort('soon') }} aria-pressed={view === v}
               style={{ minHeight: 44, padding: '0 12px', border: 'none', borderRadius: 9, fontWeight: 700, fontSize: 15, background: view === v ? (v === 'avail' ? TEAL : '#33332F') : 'transparent', color: view === v ? '#fff' : '#33332F' }}>
               {label}
@@ -388,7 +396,7 @@ export default function Market({ userId, isAdmin, editing, setEditing, chats, on
 
       <div className="listing-grid">
         {shown.map(item => (
-          <ListingCard key={item.id} item={item} userId={userId} isAdmin={isAdmin} busy={busy} act={act} showReason={view === 'fav'} lang={lang} t={t} onMessage={onMessage} onReport={onReport} chat={myChats.get(item.id)}
+          <ListingCard key={item.id} item={item} userId={userId} guest={guest} onWall={onWall} isAdmin={isAdmin} busy={busy} act={act} showReason={view === 'fav'} lang={lang} t={t} onMessage={onMessage} onReport={onReport} chat={myChats.get(item.id)}
             onEdit={(l) => { setEditing(l); window.scrollTo({ top: 0 }) }} />
         ))}
       </div>
